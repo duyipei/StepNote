@@ -21,3 +21,4 @@ failure.txt
 .env*
 Thumbs.db
 .DS_Store
+.nuget/
