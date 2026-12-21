@@ -16,7 +16,7 @@ partial class PanelWindow
         }
         Capture("blank");
         void Check(bool ok, string msg) { if (!ok) throw new Exception(msg); log.Add("PASS " + msg); }
-        Check(showRegistered && registered, "Windows hotkey registration (test combinations)");
+        Check(keys!.ShowRegistered && keys.PassRegistered, "Windows hotkey registration (test combinations)");
         foreach (char key in "QW")
         {
             var id = 100 + (int)key;
@@ -24,6 +24,21 @@ partial class PanelWindow
             if (ok) Native.UnregisterHotKey(hwnd, id);
             log.Add("Alt+" + key + " available: " + ok);
         }
+        var verifyKeyPath = @"Software\StepNote.Verify." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var seed = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(verifyKeyPath, writable: true);
+            using var startup = new StartupRegistration(seed, @"C:\Program Files\StepNote App\StepNote.exe");
+            Check(!startup.IsEnabled && !startup.HasEntry, "Autostart idle");
+            startup.SetEnabled(true);
+            Check(startup.IsEnabled && seed.GetValue(StartupRegistration.ValueName) as string == "\"C:\\Program Files\\StepNote App\\StepNote.exe\" --tray", "Autostart entry written with --tray");
+            seed.SetValue(StartupRegistration.ValueName, "\"D:\\Old\\StepNote.exe\" --tray");
+            Check(!startup.IsEnabled && startup.RepairStaleEntry() && startup.IsEnabled, "Autostart entry repaired after move");
+            startup.SetEnabled(false);
+            Check(!startup.HasEntry, "Autostart entry removed");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(verifyKeyPath, false); }
+        Check(UpdateChecker.IsNewer(new Version(1, 9, 0), new Version(1, 10, 0)) && !UpdateChecker.IsNewer(new Version(1, 9, 0), new Version(1, 9, 0)) && UpdateChecker.ParseTag("v1.10.0").Equals(new Version(1, 10, 0)), "Update version comparison");
         var under = new Window { Top = Top, Left = Left, Width = Width, Height = Height, ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None, Background = Brushes.LightGray };
         under.Topmost = true;
         under.Show();
@@ -45,7 +60,7 @@ partial class PanelWindow
         CheckResize(Check);
         var input = Import.Parse("## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
         Check(input.Count(x => x.Step) == 3 && input[2].Kind == "code", "Markdown hierarchy and code");
-        var h = Import.Html("<ol><li>打开<ul><li>提示</li></ul></li><li>保存</li></ol>", store);
+        var h = Import.Html("<ol><li>打开<ul><li>提示</li></ul></li><li>保存</li></ol>", bitmap => store.Picture(bitmap));
         Check(h.Count(x => x.Step) == 2, "HTML nested lists");
         var obj = new DataObject(DataFormats.UnicodeText, "## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
         var initial = editors[note.Rows[0]];
@@ -191,7 +206,7 @@ partial class PanelWindow
         note = new Note { Title = "配置检查", Rows = Import.Auto(sample) }; Build(); Capture("markdown");
         Check(note.Total == 2 && note.Rows.Count(p => p.Kind == "code" && p.Language == "bash") == 2, "Fenced and plain language code blocks");
         Check(editors[note.Rows[3]].Visibility == Visibility.Collapsed, "Inline Markdown preview");
-        var htmlRows = Import.Html("<pre><code class='language-python'>print(123)</code></pre>", store);
+        var htmlRows = Import.Html("<pre><code class='language-python'>print(123)</code></pre>", bitmap => store.Picture(bitmap));
         Check(htmlRows.Single().Language == "python", "HTML pre language");
         note = new Note { Title = "旧笔记", Rows = new() { new("检查", "step"), new("bash"), new("tail -5 ~/.profile") } };
         Shape(288, 410, Left, Top); Capture("legacy");

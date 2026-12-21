@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore
+        run: dotnet restore StepNote.sln
+
+      - name: Build
+        run: dotnet build StepNote.sln -c Release --no-restore
+
+      - name: Unit tests
+        run: dotnet test tests/StepNote.Tests/StepNote.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish portable executable
+        run: dotnet publish src/StepNote/StepNote.csproj -c Release --no-restore -p:DebugType=None -p:DebugSymbols=false -o dist
+
+      - name: Smoke check published executable
+        shell: pwsh
+        run: |
+          $exe = Get-Item -LiteralPath 'dist\StepNote.exe'
+          if ($exe.Length -lt 20MB) { throw "Published exe is unexpectedly small: $($exe.Length) bytes" }
+          Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256 | Format-List
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StepNote-portable-${{ github.sha }}
+          path: dist/StepNote.exe
+          if-no-files-found: error
+          retention-days: 7

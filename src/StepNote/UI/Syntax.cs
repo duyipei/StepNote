@@ -14,7 +14,7 @@ partial class PanelWindow
         readonly bool shell, hash, sql;
         public Tokens(string name)
         {
-            lang = name.ToLowerInvariant(); shell = IsShell(lang) || lang is "pwsh" or "powershell" or "cmd"; sql = lang == "sql";
+            lang = name.ToLowerInvariant(); shell = Import.IsShell(lang) || lang is "pwsh" or "powershell" or "cmd"; sql = lang == "sql";
             hash = shell || lang is "py" or "python" or "yaml" or "yml" or "toml" or "dockerfile" or "ruby" or "r";
         }
         protected override void ColorizeLine(DocumentLine line)

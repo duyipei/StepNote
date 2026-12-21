@@ -4,7 +4,10 @@
 
 StepNote is a floating Windows guide for the instructions beside your work. Paste an AI answer or a numbered procedure, check off each action, and return to the saved progress later.
 
-[**Download for Windows x64**](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe) · [简体中文](README.md) · [Build from source](docs/build.md)
+[![CI](https://github.com/shark6438/StepNote/actions/workflows/ci.yml/badge.svg)](https://github.com/shark6438/StepNote/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[**Download the Windows installer**](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe) · [Portable exe](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe) · [简体中文](README.md) · [Build from source](docs/build.md)
 
 ![Paste a checklist, follow it in compact mode, and reuse it as a new run](docs/assets/tour.gif)
 
@@ -53,10 +56,17 @@ Tables reflect each project's public documentation. The Sticky Notes row refers 
 
 ## Download and run
 
-Download and run `StepNote.exe` on **Windows 10 or 11 x64**. It includes the .NET runtime. The interface is in Simplified Chinese. The release is unsigned. [Downloads](https://github.com/shark6438/StepNote/releases/latest)
+Supported on **Windows 10 or 11 x64**. The release includes the .NET runtime, is unsigned, and ships with a Simplified Chinese interface.
+
+- **Installer (recommended)**: run `StepNote-Setup.exe`. It installs per user without administrator rights, adds a Start menu shortcut and an optional desktop shortcut, and can be uninstalled from Windows Settings. Uninstalling removes the app, its shortcuts, and a logon entry that still points to this copy, while keeping your local data.
+- **Portable exe**: download `StepNote.exe`, put it anywhere, and run it. Nothing is registered with the uninstaller.
+
+Both builds share the same local data, and every release includes `SHA256SUMS.txt`. [All releases](https://github.com/shark6438/StepNote/releases/latest)
 
 Use **Ctrl + O** for the library and **Ctrl + M** for a memo. Use the star to save a template and **开始** (Start) to create a new run with independent progress. Markdown code blocks support local syntax highlighting and copying.
 
+The tray menu can enable **开机自动启动** (start at logon, stored under the current user's Run key, no admin rights) and **检查更新…** (check the latest GitHub release and open its download page).
+
 Notes, progress, and images are stored in `%LOCALAPPDATA%\StepNote\StepNote.db`. The app reads the clipboard when you paste. Quit from the tray before backing up the data directory.
 
-[中文使用手册](docs/guide.md) · [Third-party notices](third-party/README.md) · [MIT License](LICENSE) · [Report an issue](https://github.com/shark6438/StepNote/issues)
+[中文使用手册](docs/guide.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Third-party notices](third-party/README.md) · [MIT License](LICENSE) · [Report an issue](https://github.com/shark6438/StepNote/issues)

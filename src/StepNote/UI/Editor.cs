@@ -58,7 +58,7 @@ partial class PanelWindow
     void Render(Part? focus = null)
     {
         if (edge || library) return;
-        if (!Paragraph && !IsMemo) GroupCommands(note.Rows, note);
+        if (!Paragraph && !IsMemo) Import.GroupCommands(note.Rows, note);
         ScanParagraphs();
         var offset = note.Offset;
         rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear();
@@ -71,12 +71,12 @@ partial class PanelWindow
         for (int j = start; j < note.Rows.Count; j++)
         {
             Part p = note.Rows[j];
-            if (!Paragraph && j + 1 < note.Rows.Count && CodePair(p, note.Rows[j + 1]) && !p.Step)
+            if (!Paragraph && j + 1 < note.Rows.Count && Import.CodePair(p, note.Rows[j + 1]) && !p.Step)
             {
                 rows.Children.Add(new Border { Visibility = Visibility.Collapsed }); continue;
             }
             string language = p.Kind == "code" ? CodeLanguage(p) : "";
-            if (j > start && !Paragraph && !p.Step && !note.Rows[j - 1].Step && CodePair(note.Rows[j - 1], p)) language = Lang(note.Rows[j - 1].Text);
+            if (j > start && !Paragraph && !p.Step && !note.Rows[j - 1].Step && Import.CodePair(note.Rows[j - 1], p)) language = Import.Lang(note.Rows[j - 1].Text);
             if (mini && j > start && p.Step) break;
             var row = new DockPanel { Tag = p, AllowDrop = true, Background = Brushes.Transparent, Margin = new Thickness(!p.Step && p.Kind != "code" && j > 0 && note.Rows.Take(j).Any(r => r.Step) ? 27 : 0, mini ? 0 : p.Step ? 8 : 0, 2, mini ? 0 : 2) };
             rows.Children.Add(row);
@@ -177,7 +177,7 @@ partial class PanelWindow
                     var pasted = new List<Part>();
                     if (((!IsMemo && !Paragraph) || plain == "" || html.Contains("<img")) && p.Kind != "code" && html != "" && Regex.IsMatch(html, @"<(ol|img|pre|h[1-6])\b", RegexOptions.IgnoreCase))
                     {
-                        try { pasted = Import.Html(html, store); } catch (Exception) { if (plain == "") throw; }
+                        try { pasted = Import.Html(html, bitmap => store.Picture(bitmap)); } catch (Exception) { if (plain == "") throw; }
                     }
                     int placeholder = pasted.FindIndex(x => x.Kind == "text" && x.Text.StartsWith("[图片] "));
                     if ((pasted.Count == 0 || placeholder >= 0) && Import.ClipboardPicture(data) is BitmapSource picture)
@@ -190,7 +190,7 @@ partial class PanelWindow
                         if (Paragraph || IsMemo || p.Kind == "code" || (!plain.Contains('\n') && !plain.Contains('\r') && box.Text.Length > box.SelectionLength && Import.Parse(plain).All(x => !x.Step))) pasted.Add(new(plain));
                         else pasted = Import.Auto(plain);
                     }
-                    if (pasted.Count == 0 && html != "") pasted = Import.Html(html, store);
+                    if (pasted.Count == 0 && html != "") pasted = Import.Html(html, bitmap => store.Picture(bitmap));
                     if (IsMemo || Paragraph) { foreach (var v in pasted) if (v.Step) v.Kind = "text"; }
                     else if (html != "" && pasted.Count > 1) Import.Classify(pasted);
                     if (pasted.Count == 0) { Status("请粘贴文字或截图"); return; }

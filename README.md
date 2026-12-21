@@ -6,7 +6,10 @@
 
 把 AI 回复或操作清单贴进 Windows 浮窗，跟着做、逐项勾选，做了一半也能回来接着做。
 
-[**下载 Windows x64 版**](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe) · [使用手册](docs/guide.md) · [English](README.en.md) · [反馈问题](https://github.com/shark6438/StepNote/issues)
+[![CI](https://github.com/shark6438/StepNote/actions/workflows/ci.yml/badge.svg)](https://github.com/shark6438/StepNote/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[**下载 Windows 安装版**](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe) · [便携版](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe) · [使用手册](docs/guide.md) · [English](README.en.md) · [反馈问题](https://github.com/shark6438/StepNote/issues)
 
 </div>
 
@@ -86,10 +89,16 @@ StepNote 盯着的是另一种情况：手上有一段还没整理的长说明�
 - **Markdown 与代码**。代码块支持语言标记、语法高亮和整块复制。[查看界面](docs/assets/code.png)
 - **极简模式与贴边**。只看当前一步，或者暂时把浮窗收到屏幕边缘。
 - **模板与备忘录**。收藏常做的流程，每次执行保留独立进度。临时文字和截图可以存进备忘录。[查看目录](docs/assets/memos.png)
+- **开机自启与更新**。右键托盘图标勾选「开机自动启动」，登录后静默驻留托盘，无需管理员权限；「检查更新…」会查询 GitHub 最新版本并打开下载页。
 
 ## 下载与快捷键
 
-下载 `StepNote.exe`，放到常用目录后双击启动。支持 **Windows 10 / 11 x64**，已包含 .NET 运行环境。当前版本未做数字签名。[Windows 下载](https://github.com/shark6438/StepNote/releases/latest)
+支持 **Windows 10 / 11 x64**，已包含 .NET 运行环境，当前版本未做数字签名。
+
+- **安装版**（推荐）：下载 `StepNote-Setup.exe` 运行，按当前用户安装，无需管理员权限；自动创建开始菜单快捷方式，可选桌面快捷方式，可在 Windows「设置 → 应用」中卸载。卸载器会移除程序、快捷方式和仍指向本程序的登录启动项，但保留本机数据。
+- **便携版**：下载单个 `StepNote.exe`，放到常用目录后双击启动，不写入卸载信息。
+
+所有发布文件都附带 `SHA256SUMS.txt`。安装版和便携版共用同一份本机数据，切换版本不会丢失笔记。[全部版本](https://github.com/shark6438/StepNote/releases/latest)
 
 | 按键 | 动作 |
 | --- | --- |
@@ -100,10 +109,12 @@ StepNote 盯着的是另一种情况：手上有一段还没整理的长说明�
 | `Ctrl + O` | 打开目录 |
 | `Ctrl + Enter` | 在光标处分步或分段 |
 
-全局按键有冲突时，可以在托盘菜单中的「快捷键设置」改键。双击托盘图标会显示浮窗并退出鼠标穿透。
+全局按键有冲突时，可以在托盘菜单中的「快捷键设置」改键。双击托盘图标会显示浮窗并退出鼠标穿透。托盘菜单还包含「开机自动启动」「打开登录启动目录」和「检查更新…」。
 
 ## 本地保存与开发
 
 进度、模板、备忘录和图片保存在 `%LOCALAPPDATA%\StepNote\StepNote.db`。只有主动粘贴时才读取剪贴板，应用无需账号或 AI 密钥。数据库没有额外加密，备份时请先退出程序，再复制整个数据目录。
+
+项目分为 `App`、`Core`、`Data`、`Platform`、`Services`、`UI` 和 `Verify` 七层，功能扩展方式见[架构说明](docs/architecture.md)。提交前请阅读[贡献指南](CONTRIBUTING.md)与[行为准则](CODE_OF_CONDUCT.md)。
 
 [详细使用说明](docs/guide.md) · [从源码构建](docs/build.md) · [版本记录](CHANGELOG.md) · [第三方组件](third-party/README.md) · [MIT 许可证](LICENSE)

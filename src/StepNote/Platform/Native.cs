@@ -1,0 +1,12 @@
+namespace StepNote;
+
+static class Native
+{
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr w, int id, uint mod, uint key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr w, int id);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] public static extern int Get(IntPtr h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)] public static extern int Set(IntPtr h, int i, int value);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
+    public static uint ActivateId = RegisterWindowMessage("StepNote.Restore.938712");
+}

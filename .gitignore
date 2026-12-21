@@ -12,6 +12,8 @@
 *.dll
 *.zip
 verification-data/
+verify-run/
+dist/
 publish/
 failure.txt
 *.png

@@ -9,9 +9,6 @@ partial class PanelWindow
 {
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseEmphasisExtras().Build();
     static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
-    static readonly Regex Languages = new(@"^(bash|sh|zsh|shell|cmd|powershell|pwsh|sql|python|javascript|typescript|js|ts|html|css|json|yaml|csharp|c\+\+|java|rust|go|xml|dockerfile|toml|ini|plaintext)$", RegexOptions.IgnoreCase);
-    static string Lang(string s) => Languages.IsMatch(s.Trim()) ? s.Trim() : "";
-    internal static bool CodePair(Part a, Part b) => a.Kind is "text" or "head" or "step" && Lang(a.Text) != "" && b.Kind is "text" or "code" or "step" && b.Text.Length > 0 && (b.Kind == "code" || (!Regex.IsMatch(b.Text, @"^[\d第]") && Regex.IsMatch(b.Text, @"^\s*[a-zA-Z0-9$#_./>@{[(~-]")));
     static string CodeLanguage(Part p) => p.Language.Length > 0 ? p.Language : "code";
     static void Inlines(InlineCollection target, ContainerInline? source)
     {
@@ -85,7 +82,7 @@ partial class PanelWindow
                     dest.Children.Add(t); break;
             }
         }
-        var input = RestoreFences(Normal(text));
+        var input = Import.RestoreFences(Normal(text));
         foreach (var block in Markdown.Parse(input, Pipeline)) RenderBlock(block, output);
         return output;
     }

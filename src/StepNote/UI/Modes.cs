@@ -87,37 +87,4 @@ partial class PanelWindow
         Build(); Dirty(false); Flush();
     }
 }
-static partial class Import
-{
-    public static List<Part> Auto(string input, bool remember = true)
-    {
-        var s = input.Replace("\r\n", "\n").Replace('\r', '\n');
-        var lines = s.Split('\n');
-        var indent = lines.Where(l => l.Trim() != "").Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
-        if (indent > 0) s = string.Join("\n", lines.Select(l => l.Length >= indent ? l[indent..] : ""));
-        var parts = Parse(s);
-        Classify(parts);
-        if (remember && parts.Count > 0) parts[0].Raw = input;
-        return parts;
-    }
-    public static void Classify(List<Part> parts)
-    {
-        bool bullet(Part p) => p.Kind == "text" && Regex.IsMatch(p.Text, @"^(?:[-+*•●▪◦☐✅☑]\s*|\[[ xX]\]\s+)");
-        bool action(Part p) => p.Kind == "text" && !string.IsNullOrWhiteSpace(p.Text) && !char.IsWhiteSpace(p.Text[0]) && !p.Text.StartsWith("[图片]") && !Regex.IsMatch(p.Text, @"^(注意|提示|说明|备注|警告|例如|示例|⚠|💡)\s*[:：]?");
-        PanelWindow.GroupCommands(parts);
-        if (parts.Any(p => p.Step)) return;
-        if (parts.Count(p => p.Kind == "head") >= 2)
-        {
-            foreach (var p in parts.Where(p => p.Kind == "head")) p.Kind = "step";
-        }
-        else if (parts.Any(bullet))
-        {
-            foreach (var p in parts.Where(bullet)) p.Kind = "step";
-        }
-        else
-        {
-            foreach (var p in parts.Where(action)) p.Kind = "step";
-        }
-    }
-}
 

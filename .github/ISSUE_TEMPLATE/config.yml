@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用手册
+    url: https://github.com/shark6438/StepNote/blob/main/docs/guide.md
+    about: 安装、快捷键、登录自启、数据位置和常见操作说明
+  - name: 从源码构建
+    url: https://github.com/shark6438/StepNote/blob/main/docs/build.md
+    about: 构建、测试、安装包和发布流程
+  - name: 安全漏洞报告
+    url: https://github.com/shark6438/StepNote/security/advisories/new
+    about: 请私下报告安全问题，不要公开提交 issue

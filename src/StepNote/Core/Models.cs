@@ -1,0 +1,53 @@
+namespace StepNote;
+
+public class Part
+{
+    public string Text { get; set; } = "";
+    public string Language { get; set; } = "";
+    public string Kind { get; set; } = "text";
+    public bool Done { get; set; }
+    public string? Raw { get; set; }
+    public List<Part>? Original { get; set; }
+    public Part Clone(bool progress) => new Part(Text, Kind) { Language = Language, Raw = Raw, Done = progress && Done, Original = Original?.Select(r => r.Clone(progress)).ToList() };
+    public Part() { }
+    public Part(string t, string k = "text") { Text = t; Kind = k; }
+    public bool Step => Kind == "step";
+}
+
+public class Note
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = "";
+    public string Type { get; set; } = "草稿";
+    public bool Paragraph { get; set; }
+    public double OtherOffset { get; set; }
+    public int BeforeParagraph { get; set; }
+    public int ProseIndex { get; set; }
+    public bool Pinned { get; set; }
+    public string Source { get; set; } = "";
+    public DateTime Changed { get; set; } = DateTime.Now;
+    public List<Part> Rows { get; set; } = new() { new() };
+    public int Index { get; set; }
+    public double Offset { get; set; }
+    public bool Finished { get; set; }
+    public int Total => Rows.Sum(x => x.Original?.Count(p => p.Step) ?? (x.Step ? 1 : 0));
+    public int Count => Rows.Sum(x => x.Original?.Count(p => p.Step && p.Done) ?? (x.Step && x.Done ? 1 : 0));
+    public bool Complete => Finished || (Total > 0 && Total == Count);
+    public string Label => Title.Trim().Length > 0 ? Title.Trim() : new string((Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim().Length > 0)?.Text.Trim() ?? "新草稿").Take(28).ToArray());
+    public bool Blank => Title == "" && Rows.All(r => r.Text == "");
+    public Note Copy(string type) => new() { Title = Label, Type = type, Source = type == "任务" ? Id : "", Paragraph = type != "备忘录" && Paragraph, Rows = Rows.Select(r => r.Clone(false)).ToList() };
+}
+
+public class Prefs
+{
+    public double X { get; set; } = -1;
+    public double Y { get; set; } = 40;
+    public double Width { get; set; } = 386;
+    public double Height { get; set; } = 514;
+    public double MiniWidth { get; set; } = 340;
+    public double MiniHeight { get; set; } = 220;
+    public string Last { get; set; } = "";
+    public string ShowKey { get; set; } = "Q";
+    public string PassKey { get; set; } = "W";
+    public bool Pin { get; set; } = true;
+}
