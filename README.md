@@ -52,6 +52,8 @@
 
 StepNote 置顶时可能刚好挡住「导出」。按 <kbd>Alt</kbd> + <kbd>W</kbd> 开启鼠标穿透，浮窗变淡，说明仍然可见。此时点击同一个位置，**命中的是下方应用的按钮**。再按一次就能继续编辑或勾选步骤。
 
+穿透期间窗口不能拖动，需要挪位置时先按一次 <kbd>Alt</kbd> + <kbd>W</kbd> 恢复操作。
+
 下图在示例导出窗口中对同一位置点了两次。右侧底部的「已导出」状态来自下方窗口收到点击后的反馈。
 
 ![实机对照，鼠标穿透关闭时浮窗挡住导出按钮，开启后浮窗留在原位，点击命中下方的导出按钮](docs/assets/pass-through.png)
@@ -60,14 +62,24 @@ StepNote 置顶时可能刚好挡住「导出」。按 <kbd>Alt</kbd> + <kbd>W</
 
 Windows 便笺适合零散记录，Tinta 擅长阅读 Markdown，PinNotes 可以把带待办的便笺留在桌面最前。StepNote 把**粘贴普通说明并自动分步**和**穿透到下方应用**放进同一个工作流程。
 
-| 应用 | 主要用途 | 窗口置顶 | 普通说明粘贴后自动分步 | 鼠标穿透到下方应用 |
-| --- | --- | --- | --- | --- |
-| **StepNote** | 把教程变成可执行、可恢复的步骤 | 支持 | 支持编号、步骤标题、项目符号 | 支持，默认 `Alt + W` 切换 |
-| [Microsoft Sticky Notes](https://support.microsoft.com/en-us/windows/apps/stickynotes/get-started-with-sticky-notes) | 快速记录、图片和账户同步 | 独立应用不支持 | 文档未说明 | 文档未说明 |
-| [Tinta](https://github.com/oipoistar/tinta) | Markdown / Mermaid 阅读与编辑，可勾选 Markdown 任务项 | 支持，[见更新日志](https://github.com/oipoistar/tinta/blob/master/CHANGELOG.md) | 文档未说明 | 文档未说明 |
-| [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) | 置顶便笺、Markdown 待办、Obsidian 同步 | 支持 | 文档未说明 | 文档未说明 |
+| 应用 | 主要用途 | 窗口置顶 | 粘贴普通说明后自动分步 | 鼠标穿透到下方应用 | 粘贴前要做的准备 | 数据位置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **StepNote** | 把教程变成可执行、可恢复的步骤 | 支持 | 支持编号、步骤标题、项目符号 | 支持，默认 `Alt` + `W` 切换 | 直接粘贴 | 本地 SQLite，无需账号 |
+| [Microsoft Sticky Notes](https://support.microsoft.com/en-us/windows/apps/stickynotes/get-started-with-sticky-notes) | 快速记录、图片和账户同步 | 独立应用不支持 | 不支持，需手写 `- ` 清单 | 不支持 | 手动整理成清单 | 默认同步到微软账户 |
+| [Tinta](https://github.com/oipoistar/tinta) | Markdown / Mermaid 阅读与编辑，可勾选 Markdown 任务项 | 支持，[见更新日志](https://github.com/oipoistar/tinta/blob/master/CHANGELOG.md) | 不支持，需手写 `- [ ]` 任务项 | 不支持 | 先存成文件，手动加任务项 | 本地文件 |
+| [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) | 置顶便笺、Markdown 待办、Obsidian 同步 | 支持 | 不支持，需手写清单 | 不支持 | 手动整理成清单 | 本地文件或 Obsidian 同步 |
 
-> 对比依据为各项目的公开资料。「文档未说明」表示未在所查资料中确认。Windows 便笺一行指独立的 Microsoft Sticky Notes 应用。[OneNote 的新版便笺](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) 支持把弹出便笺置顶。
+> 对比依据为各项目的公开资料。表中「不支持」指该项目没有提供这项操作方式，需要由使用者手动完成。
+
+### 什么时候不必用 StepNote
+
+- 只是随手记几行，或者需要在手机上看一眼，Windows 便笺更省事。
+- 已经有一份整理好的 Markdown 文档，只想安静地读，各种 Markdown 阅读器都比它专注。
+- 只想把一份待办钉在桌面角落，置顶便笺类工具足够。
+
+StepNote 盯着的是另一种情况：手上有一段还没整理的长说明，下面的软件正等着你操作。
+
+> Windows 便笺一行指独立的 Microsoft Sticky Notes 应用。[OneNote 的新版便笺](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) 支持把弹出便笺置顶。
 
 ## 还有哪些功能？
 

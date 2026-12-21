@@ -24,20 +24,32 @@ Press **Alt + Q** to show StepNote. Select **步骤** (Steps) and press **Ctrl +
 
 When the floating guide covers a button, press **Alt + W**. StepNote stays visible and fades so you can click the button in the app underneath. Press it again to edit or check steps.
 
+The window cannot be dragged while click-through is on; turn it off first to move StepNote.
+
 The example export window shows the result of clicking the same spot with click-through off and on.
 
 ![Windows demo showing the same spot in both modes and the click reaching the underlying app only with click-through enabled](docs/assets/pass-through.png)
 
 ## How it compares with desktop notes
 
-| App | Main use | Always on top | Auto-split pasted instructions into steps | Click through to apps below |
-| --- | --- | --- | --- | --- |
-| **StepNote** | Follow procedures with saved progress | Yes | Yes, for common list formats | Yes, **Alt + W** |
-| [Microsoft Sticky Notes](https://support.microsoft.com/en-us/windows/apps/stickynotes/get-started-with-sticky-notes) | Quick notes, pictures, and account sync | No in the standalone app | Not documented | Not documented |
-| [Tinta](https://github.com/oipoistar/tinta) | Markdown / Mermaid viewer and editor with task lists | Yes, [see changelog](https://github.com/oipoistar/tinta/blob/master/CHANGELOG.md) | Not documented | Not documented |
-| [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) | Pinned notes, Markdown checkboxes, and Obsidian sync | Yes | Not documented | Not documented |
+| App | Main use | Always on top | Auto-split pasted instructions into steps | Click through to apps below | What you must do first | Where data lives |
+| --- | --- | --- | --- | --- | --- | --- |
+| **StepNote** | Follow procedures with saved progress | Yes | Yes, for numbered steps, step headings, and bullets | Yes, **Alt + W** | Paste as-is | Local SQLite, no account |
+| [Microsoft Sticky Notes](https://support.microsoft.com/en-us/windows/apps/stickynotes/get-started-with-sticky-notes) | Quick notes, pictures, and account sync | No in the standalone app | No, you write the `- ` list yourself | No | Format the text into a list | Synced to a Microsoft account by default |
+| [Tinta](https://github.com/oipoistar/tinta) | Markdown / Mermaid viewer and editor with task lists | Yes, [see changelog](https://github.com/oipoistar/tinta/blob/master/CHANGELOG.md) | No, you add `- [ ]` task items yourself | No | Save to a file and add task items | Local files |
+| [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) | Pinned notes, Markdown checkboxes, and Obsidian sync | Yes | No, you write the list yourself | No | Format the text into a list | Local files or Obsidian sync |
 
-“Not documented” means the feature could not be confirmed in the linked documentation. The Sticky Notes row refers to the standalone app. Microsoft also offers a [separate Sticky Notes experience in OneNote](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) with pinned pop-out notes.
+"No" means the app does not offer that way of working, so you complete the step by hand.
+
+### When you do not need StepNote
+
+- For a few quick lines or a glance from your phone, Windows Sticky Notes is easier.
+- To read and organise a Markdown document you already have, a dedicated Markdown reader is more focused.
+- To park a to-do list in the corner of the screen, a pinned-notes app is enough.
+
+StepNote is for the other case: the instructions are still an unformatted wall of text, and the software is waiting for your next action.
+
+Tables reflect each project's public documentation. The Sticky Notes row refers to the standalone app. Microsoft also offers a [separate Sticky Notes experience in OneNote](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) with pinned pop-out notes.
 
 ## Download and run
 
