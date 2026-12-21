@@ -1,0 +1,252 @@
+namespace StepNote;
+partial class PanelWindow
+{
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int w, int height, uint flags);
+    public async System.Threading.Tasks.Task Verify(string dir)
+    {
+        var log = new List<string>();
+        void Capture(string name)
+        {
+            UpdateLayout();
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var shot = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            shot.Render(this); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(shot));
+            using var stream = File.Create(name + ".png"); encoder.Save(stream);
+        }
+        Capture("blank");
+        void Check(bool ok, string msg) { if (!ok) throw new Exception(msg); log.Add("PASS " + msg); }
+        Check(showRegistered && registered, "Windows hotkey registration (test combinations)");
+        foreach (char key in "QW")
+        {
+            var id = 100 + (int)key;
+            bool ok = Native.RegisterHotKey(hwnd, id, 0x4001, key);
+            if (ok) Native.UnregisterHotKey(hwnd, id);
+            log.Add("Alt+" + key + " available: " + ok);
+        }
+        var under = new Window { Top = Top, Left = Left, Width = Width, Height = Height, ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None, Background = Brushes.LightGray };
+        under.Topmost = true;
+        under.Show();
+        var h2 = new System.Windows.Interop.WindowInteropHelper(under).Handle;
+        Topmost = true;
+        Activate();
+        await System.Threading.Tasks.Task.Delay(300);
+        var pt = PointToScreen(new Point(90, 145));
+        var at = new System.Drawing.Point((int)pt.X, (int)pt.Y);
+        SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0013);
+        Topmost = false; Topmost = true; SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0013);
+        bool before = WindowFromPoint(at) == hwnd; var previousTarget = WindowFromPoint(at);
+        Pass(); Check(passing && (Native.Get(hwnd, -20) & 32) != 0 && Opacity < 1, "WS_EX_TRANSPARENT on, blur off");
+        await System.Threading.Tasks.Task.Delay(100); bool through = WindowFromPoint(at) == h2; Pass();
+        SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0013); await System.Threading.Tasks.Task.Delay(100); log.Add($"Hit test before={before} through={through} restored={WindowFromPoint(at) == hwnd}");
+        Check(before && through && WindowFromPoint(at) == hwnd, "Native window targeting " + log.Last() + $" window {hwnd}, backing {h2}, observed {previousTarget}");
+        under.Close();
+        Check(!passing && Opacity == 1 && (Native.Get(hwnd, -20) & 32) == 0, "Click mode restored");
+        CheckResize(Check);
+        var input = Import.Parse("## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
+        Check(input.Count(x => x.Step) == 3 && input[2].Kind == "code", "Markdown hierarchy and code");
+        var h = Import.Html("<ol><li>打开<ul><li>提示</li></ul></li><li>保存</li></ol>", store);
+        Check(h.Count(x => x.Step) == 2, "HTML nested lists");
+        var obj = new DataObject(DataFormats.UnicodeText, "## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
+        var initial = editors[note.Rows[0]];
+        var pasteEvent = new DataObjectPastingEventArgs(obj, false, DataFormats.UnicodeText);
+        initial.RaiseEvent(pasteEvent);
+        Check(pasteEvent.CommandCancelled && note.Blank, "Unrequested WPF paste rejected");
+        Check(!ApplicationCommands.Paste.CanExecute(null, initial), "Default paste command disabled");
+        HandlePaste(initial, () => obj);
+        Check(note.Total == 3, "Ctrl+V path with synthetic text");
+        UpdateLayout();
+        Check(navigator.IsVisible && forwardStep.IsVisible && splitLines.Visibility == Visibility.Collapsed, "Normal navigation visible");
+        var box = ((DockPanel)rows.Children[0]).Children.OfType<CheckBox>().Single();
+        var peer = new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+        var toggle = (System.Windows.Automation.Provider.IToggleProvider)peer;
+        toggle.Toggle();
+        Check(note.Count == 1 && progress.Value == 1, "Check updates progress");
+        Check(editors[note.Rows[0]].TextDecorations?.Count > 0, "Completed heading struck through");
+        toggle.Toggle();
+        Check(editors[note.Rows[0]].TextDecorations?.Count is null or 0, "Uncheck removes strikethrough");
+        toggle.Toggle();
+        forwardStep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        forwardStep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(note.Count == 1 && note.Index == 4 && position.Text == "3 / 3", "Next twice, no extra completion");
+        Mini(); UpdateLayout();
+        Check(!navigator.IsVisible && miniBack.IsVisible && note.Index == 4 && note.Count == 1, "Mini preserves selection");
+        miniBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Mini(); UpdateLayout();
+        Check(note.Index == 3 && note.Count == 1 && backStep.IsEnabled, "Back returns to step 2");
+        Flush(); using (var db = new Store(dir)) { var saved = db.Notes.Single(n => n.Id == note.Id); Check(saved.Index == 3 && saved.Count == 1, "Reopen preserves position and completion"); }
+        byte[] pixels = { 16, 50, 90, 0, 222, 11, 25, 0, 33, 86, 100, 0, 145, 44, 178, 0 };
+        var bitmap = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, pixels, 8);
+        byte[] ReadPixels(BitmapSource source)
+        {
+            byte[] result = new byte[16]; new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0).CopyPixels(result, 8, 0); return result;
+        }
+        var expected = pixels.Select((x, i) => i % 4 == 3 ? (byte)255 : x).ToArray();
+        var old = store.Picture(bitmap, true);
+        Check(ReadPixels(store.Image(old.Text)).SequenceEqual(expected) && store.DetachedScreenshots().Contains(old.Text), "Legacy invisible PNG recovered, RGB preserved");
+        var mixed = pixels.ToArray(); mixed[7] = 127; mixed[15] = 255;
+        var transparent = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, mixed, 8);
+        Check(ReadPixels(Import.FixBitmap(transparent)).SequenceEqual(mixed), "Partial alpha preserved");
+        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(transparent));
+        using var pngBytes = new MemoryStream(); png.Save(pngBytes);
+        var browser = new DataObject(); browser.SetData("PNG", pngBytes, false); browser.SetData(DataFormats.Bitmap, bitmap);
+        Check(ReadPixels(Import.ClipboardPicture(browser)!).SequenceEqual(mixed), "PNG preferred over raw bitmap");
+        var imgData = new DataObject(DataFormats.Bitmap, bitmap);
+        imgData.SetData(DataFormats.Html, "<html><body><img src='https://example.invalid/a.png'></body></html>");
+        var last = editors[note.Rows.Last()]; last.CaretIndex = last.Text.Length;
+        HandlePaste(last, () => imgData);
+        Grid Photo() => rows.Children.OfType<DockPanel>().Single(x => (x.Tag as Part)?.Kind == "image").Children.OfType<Grid>().Single();
+        var frame = (Border)Photo().Children[0];
+        var pic = (Image)frame.Child;
+        var windows = Application.Current.Windows.Count;
+        pic.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Check(Application.Current.Windows.Count == windows && pic.ContextMenu != null, "Image click stays inline");
+        var picture = note.Rows.Single(p => p.Kind == "image");
+        Check(ReadPixels((BitmapSource)pic.Source).SequenceEqual(expected), "Inline image is visible, all original colors retained");
+        Check(note.Total == 3, "Bitmap insert at caret");
+        void KeyPress(UIElement element, Key key)
+        {
+            element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this), Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        }
+        KeyPress(frame, Key.Delete);
+        Check(undoImage && note.Rows.All(x => x.Kind != "image") && note.Count == 1, "Delete on selected image preserves steps");
+        Undo();
+        ((Button)Photo().Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(undoImage && note.Rows.All(x => x.Kind != "image"), "Inline delete button");
+        Undo();
+        KeyPress(editors[note.Rows.Last()], Key.Enter);
+        Check(note.Total == 4 && note.Rows[^2].Kind == "image" && note.Rows[^1].Step, "Enter after image creates one step");
+        Undo(); NavigateTo(note.Rows.FindLastIndex(x => x.Step));
+        forwardStep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(note.Total == 4 && note.Rows[^1].Step && note.Rows[^2].Kind == "image", "Last step has add action");
+        Undo();
+        note.Title = "示例"; Flush(); Collect();
+        var t = store.Notes.Single(n => n.Type == "模板"); Start(t); var job = note;
+        job.Rows[0].Done = true; Flush(); Start(t); Check(job.Count == 1 && note.Count == 0 && t.Count == 0, "Independent template runs");
+        Mini(); MoveStep(1); Check(note.Count == 0 && note.Index == 3, "Reading independent of completion");
+        DockEdge(); DockEdge(); Mini(); Library(); Library(); Check(!edge && !mini && !library, "Window states");
+        Reorder(note.Rows[0], note.Rows[3]); Check(note.Rows[0].Text.StartsWith("2."), "Reorder"); Undo();
+        Flush();
+        using (var reopened = new Store(dir))
+        {
+            Check(reopened.Notes.Single(n => n.Id == job.Id).Count == 1 && reopened.Image(picture.Text).PixelWidth == 2, "SQLite reopen, progress and image");
+            reopened.Remove(new[] { reopened.Notes.Single(n => n.Id == job.Id) });
+            Check(reopened.Image(picture.Text).PixelWidth == 2, "Shared image retention");
+            Check(ReadPixels(reopened.Image(picture.Text)).SequenceEqual(expected), "Picture remains visible after reopening");
+        }
+        UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32); bmp.Render(this);
+        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp)); using var f = File.Create("test.png"); enc.Save(f);
+        NewMemo(); Library(); Capture("empty"); Library();
+        var memo = note;
+        var memoText = "1. 核对日期\n2. 确认打印份数";
+        HandlePaste(editors[note.Rows[0]], () => new DataObject(DataFormats.UnicodeText, memoText));
+        Check(note.Type == "备忘录" && note.Total == 0 && note.Rows[0].Text.Contains("核对日期"), "Memo paste retains list as text");
+        note.Title = "周五会议"; note.Pinned = true; Flush(); Build(); Capture("memo");
+        DuplicateAs(); Check(note.Type == "草稿" && note.Total == 2 && memo.Total == 0, "Independent memo to step copy");
+        using (var db = new Store(dir)) Check(db.Notes.Single(x => x.Id == memo.Id).Pinned, "Memo pin persistence");
+        NewMemo(); note.Title = "打印机型号"; note.Rows[0].Text = "更换硒鼓前确认耗材规格"; Flush();
+        NewMemo(); note.Title = "下次整理报表"; note.Rows[0].Text = "保留一份没有筛选的原始文件"; Flush();
+        Library(); Capture("memos"); query = "硒鼓"; Build(); Capture("search"); Shape(288, 300, Left, Top); Capture("tiny"); Shape(386, 514, Left, Top); query = ""; memoTab = false; Build(); Capture("steps"); Library();
+        NewNote(); UpdateLayout(); Check(note.Total == 1 && navigator.IsVisible, "Blank step checkbox");
+        HandlePaste(title, () => new DataObject(DataFormats.UnicodeText, "打开文件\n导出图片\n核对结果"));
+        Check(note.Title == "" && navigator.Visibility == Visibility.Visible, "Multiline title paste redirected to steps");
+        Check(note.Total == 3 && forwardStep.IsEnabled, "Unnumbered lines conversion");
+        note.Rows[1].Done = true; note.Index = 1;
+        paragraphMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Paragraph && navigator.Visibility == Visibility.Visible && note.Rows.Single().Text == "打开文件\n导出图片\n核对结果", "Paragraph view preserves plain text");
+        Check(anchors.Count == 3 && note.ProseIndex == 1, "Paragraph tracks current step");
+        MoveStep(1); Check(note.ProseIndex == 2 && note.Count == 1, "Next paragraph without completing");
+        Mini(); MoveStep(-1); Check(miniNext.IsEnabled && note.ProseIndex == 1, "Compact paragraph navigation"); Mini();
+        using (var state = new Store(dir)) Check(state.Notes.Single(n => n.Id == note.Id).Paragraph, "Paragraph mode persisted");
+        stepMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(note.Rows[1].Done && note.Index == 1 && note.Total == 3, "Step position and check preserved");
+        NewNote(); SwitchMode(true);
+        string ai = "## 第一步：打开\n\n  - 选择目录\n## 第二步：导出\n~~~\n1. code\n~~~\n## 第三步：检查";
+        HandlePaste(editors[note.Rows[0]], () => new DataObject(DataFormats.UnicodeText, ai));
+        Check(note.Rows.Count == 1 && Normal(note.Rows[0].Text) == ai && note.Total == 0, "Verbatim paste preserves blank lines");
+        SwitchMode(false); Check(note.Total == 3 && note.Rows.Any(x => x.Kind == "code"), "AI headings and code");
+        SwitchMode(true); Check(Normal(note.Rows.Single().Text) == ai, "Round trip Markdown");
+        SwitchMode(false); note.Rows.Add(new Part(picture.Text, "image")); note.Rows[0].Done = true;
+        SwitchMode(true); SwitchMode(false);
+        Check(note.Rows.Last().Kind == "image" && note.Rows[0].Done && note.Total == 3, "Image plus checked steps round trip");
+        NewNote(); HandlePaste(editors[note.Rows[0]], () => new DataObject(DataFormats.UnicodeText, "1. 打开\n2. 保存"));
+        note.Rows[1].Done = true; SwitchMode(true);
+        var proseBox = editors[note.Rows[0]];
+        proseBox.Text += "\r\n3. 关闭";
+        proseBox.CaretIndex = proseBox.Text.IndexOf("2.");
+        HandlePaste(proseBox, () => imgData);
+        SwitchMode(false);
+        Check(note.Total == 3 && note.Rows.Single(p => p.Done).Text == "2. 保存" && note.Rows[1].Kind == "image", "Edit paragraph and insert image, retaining check");
+        Check(Import.Auto("准备工作\n- 打开\n  - 小提示\n- 保存").Count(x => x.Step) == 2, "Bullets and nested detail");
+        NewNote(); Check(!Paragraph, "Default step mode");
+        SwitchMode(true);
+        var first = editors[note.Rows[0]]; first.Text = "随时记录";
+        MoveStep(1); Check(note.Rows.Count == 2 && note.ProseIndex == 1, "Add next paragraph");
+        editors[note.Rows.Last()].Text = "继续操作";
+        MoveStep(-1); Check(note.ProseIndex == 0, "Return to first paragraph");
+        first = editors[note.Rows[0]]; first.CaretIndex = 2; NewParagraph(first);
+        Check(note.Rows.Count == 3 && note.Rows[1].Text == "记录", "Split prose at caret");
+        Flush(); using (var savedProse = new Store(dir)) Check(savedProse.Notes.Single(n => n.Id == note.Id).ProseIndex == 1, "Paragraph position persisted");
+        var sample = "## 第一步：检查配置\nbash\ntail -5 ~/.profile\n## 第二步：确认设置\n使用 \u0060.profile\u0060，**检查输出**。\n\u0060\u0060\u0060bash\nss -ltn | grep 17890\n\u0060\u0060\u0060";
+        note = new Note { Title = "配置检查", Rows = Import.Auto(sample) }; Build(); Capture("markdown");
+        Check(note.Total == 2 && note.Rows.Count(p => p.Kind == "code" && p.Language == "bash") == 2, "Fenced and plain language code blocks");
+        Check(editors[note.Rows[3]].Visibility == Visibility.Collapsed, "Inline Markdown preview");
+        var htmlRows = Import.Html("<pre><code class='language-python'>print(123)</code></pre>", store);
+        Check(htmlRows.Single().Language == "python", "HTML pre language");
+        note = new Note { Title = "旧笔记", Rows = new() { new("检查", "step"), new("bash"), new("tail -5 ~/.profile") } };
+        Shape(288, 410, Left, Top); Capture("legacy");
+        Check(editors.ContainsKey(note.Rows[2]) && !editors.ContainsKey(note.Rows[1]) && note.Rows.Count == 3, "Legacy code presentation preserves stored rows");
+        Shape(386, 514, Left, Top);
+        var commands = new[] { "PID=$(pgrep -f 'example')", "echo \"当前进程 $PID\"", "tr '\\0' '\\n' < input.txt | grep proxy", "EPID=$(pgrep -f 'editor')", "echo \"$EPID\"", "tr '\\0' '\\n' < other.txt | grep proxy" };
+        var block = "第 4 步：重连后再检查\nbash\n" + string.Join("\n", commands) + "\n确认两次输出结果。\n第 5 步：继续";
+        var parsed = Import.Auto(block);
+        Check(parsed.Count == 4 && Normal(parsed[1].Text) == string.Join("\n", commands) && parsed[2].Kind == "text", "All six shell commands, separate commentary");
+        var view = ReadMarkdown(block, new Part());
+        Check(view.Children.OfType<Border>().Count() == 1, "Paragraph preview groups adjacent shell commands");
+        var fenced = Import.Auto("~~~bash\necho 1\n~~~\necho 2");
+        Check(fenced[0].Text == "echo 1" && fenced.Count == 2, "Explicit fence respected");
+        note = new Note { Title = "连接检查", Rows = Import.Parse(block), Index = 8 }; note.Rows[0].Done = true; Build();
+        Check(note.Rows.Count == 4 && note.Index == 2 && note.Rows[1].Kind == "code" && note.Rows[0].Done, "Legacy multi-line grouping and index");
+        Check(editors[note.Rows[1]].TextDecorations?.Count is null or 0, "Code remains unstruck");
+        Capture("grouped");
+        var syntaxPane = FindSource(rows);
+        Check(syntaxPane != null && Normal(syntaxPane.Text) == string.Join("\n", commands), "Syntax pane preserves copy source");
+        syntaxPane!.Text += "\r\n# check";
+        Check(note.Rows[1].Text.EndsWith("# check"), "Live editing syncs");
+        var source = "~~~python\n# 读取文件\nfor item in range(3):\n    print(\u0022report\u0022, item)\n~~~";
+        var previewPane = FindSource(ReadMarkdown(source, new Part()));
+        Check(previewPane != null && previewPane.IsReadOnly && previewPane.Text.Contains("range(3)"), "Markdown code preview");
+        ICSharpCode.AvalonEdit.TextEditor? FindSource(DependencyObject element)
+        {
+            if (element is ICSharpCode.AvalonEdit.TextEditor x) return x;
+            foreach (var kid in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>())
+            {
+                var found = FindSource(kid); if (found != null) return found;
+            }
+            return null;
+        }
+        note = new Note { Title = "脚本速查", Rows = Import.Auto("1. 检查文件\n~~~bash\n# 查看最近的记录\nLOG=\u0022report.log\u0022\ntail -n 10 \u0022$LOG\u0022\n~~~\n2. 生成报表\n" + source) };
+        note.Rows[0].Done = true; note.Index = 2; Shape(420, 570, Left, Top); Capture("syntax"); Shape(386, 514, Left, Top);
+
+        File.WriteAllLines("verify.log", log);
+        note = new Note { Title = "月度报表导出", Type = "任务", Rows = Import.Parse("1. 打开销售明细表\n确认工作表中的日期与金额列。\n2. 筛选本月数据\n在日期列的筛选菜单中选择本月。\n3. 核对导出范围\n检查首尾日期和总行数。\n4. 保存为新工作簿") };
+        note.Rows[0].Done = true; note.Index = 2; Build(); Capture("normal");
+        SwitchMode(true); Capture("paragraph"); SwitchMode(false);
+        Mini(); Shape(270, 190, Left, Top); Capture("small");
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
