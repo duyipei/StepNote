@@ -6,11 +6,13 @@ StepNote is a floating Windows guide for the instructions beside your work. Past
 
 [**Download for Windows x64**](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe) · [简体中文](README.md) · [Build from source](docs/build.md)
 
-![One pasted instruction list becomes three checkable steps in StepNote](docs/assets/auto-split.png)
+![Paste a checklist, follow it in compact mode, and reuse it as a new run](docs/assets/tour.gif)
 
 ## Paste once, then work through the steps
 
 Press **Alt + Q** to show StepNote. Select **步骤** (Steps) and press **Ctrl + V**. Local rules recognize numbered instructions, step headings, and bullets. You can move between steps without changing their completion status.
+
+![One pasted instruction list becomes three checkable steps in StepNote](docs/assets/auto-split.png)
 
 ### When the split needs a correction
 
@@ -36,13 +38,6 @@ The example export window shows the result of clicking the same spot with click-
 | [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) | Pinned notes, Markdown checkboxes, and Obsidian sync | Yes | Not documented | Not documented |
 
 “Not documented” means the feature could not be confirmed in the linked documentation. The Sticky Notes row refers to the standalone app. Microsoft also offers a [separate Sticky Notes experience in OneNote](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) with pinned pop-out notes.
-
-<details>
-<summary>Watch the complete checklist tour</summary>
-
-![Paste a checklist, follow it in compact mode, and reuse it as a new run](docs/assets/tour.gif)
-
-</details>
 
 ## Download and run
 

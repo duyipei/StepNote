@@ -10,11 +10,13 @@
 
 </div>
 
-![自动分步实机演示，同一段编号说明从原文变成三个独立的勾选步骤](docs/assets/auto-split.png)
+![约 19 秒的 StepNote 使用动图，从粘贴教程到勾选、翻步和重新运行模板](docs/assets/tour.gif)
 
 ## 一次粘贴，整篇教程就能逐步执行
 
 按 <kbd>Alt</kbd> + <kbd>Q</kbd> 呼出浮窗，在「步骤」模式下按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴。StepNote 用本地规则识别编号、步骤标题和项目符号。每一步有独立的勾选框，说明、代码和截图跟着正文显示。翻到后面预览时，已完成的数量保持原样。
+
+![自动分步实机演示，同一段编号说明从原文变成三个独立的勾选步骤](docs/assets/auto-split.png)
 
 <details>
 <summary>复制一段示例，试试自动分步</summary>
@@ -72,13 +74,6 @@ Windows 便笺适合零散记录，Tinta 擅长阅读 Markdown，PinNotes 可以
 - **Markdown 与代码**。代码块支持语言标记、语法高亮和整块复制。[查看界面](docs/assets/code.png)
 - **极简模式与贴边**。只看当前一步，或者暂时把浮窗收到屏幕边缘。
 - **模板与备忘录**。收藏常做的流程，每次执行保留独立进度。临时文字和截图可以存进备忘录。[查看目录](docs/assets/memos.png)
-
-<details>
-<summary>播放完整动图，查看勾选、极简模式和模板复用</summary>
-
-![约 19 秒的 StepNote 使用动图，从粘贴教程到勾选、翻步和重新运行模板](docs/assets/tour.gif)
-
-</details>
 
 ## 下载与快捷键
 
