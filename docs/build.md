@@ -43,7 +43,7 @@
 
 本地一次完成测试、发布、安装包和校验文件：
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.9.0
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 2.0.0
 
 脚本会检查参数版本与 csproj 一致，运行单元测试，发布单文件便携版到 `dist\StepNote.exe`，调用 `installer\StepNote.iss` 生成 `dist\StepNote-Setup.exe`，并写入 `dist\SHA256SUMS.txt`。可选参数：
 
