@@ -41,11 +41,14 @@ partial class PanelWindow
     }
     void RefreshNavigation()
     {
-        int n = Paragraph ? Math.Max(1, anchors.Count) : note.Total;
+        var (rangeStart, rangeEnd) = Drill ? DrillChildRange() : Paragraph ? (-1, -1) : (0, note.Rows.Count);
+        int n = Paragraph ? Math.Max(1, anchors.Count) : Drill ? (rangeStart >= 0 ? rangeEnd - rangeStart : 0) : note.Total;
         navigator.Visibility = !mini && n > 0 ? Visibility.Visible : Visibility.Collapsed;
-        splitLines.Visibility = n == 0 && (!IsMemo || !note.Blank) ? Visibility.Visible : Visibility.Collapsed;
+        splitLines.Visibility = !Drill && n == 0 && (!IsMemo || !note.Blank) ? Visibility.Visible : Visibility.Collapsed;
         splitLines.Content = note.Blank ? "＋ 添加第一步" : "按行分步";
-        int current = Paragraph ? note.ProseIndex + 1 : Math.Max(1, note.Rows.Take(note.Index + 1).Count(r => r.Step));
+        int current = Paragraph ? note.ProseIndex + 1
+            : Drill ? Math.Max(1, note.Rows.Take(Math.Clamp(note.Index, 0, note.Rows.Count - 1) + 1).Skip(Math.Max(0, rangeStart)).Count(r => r.Step))
+            : Math.Max(1, note.Rows.Take(note.Index + 1).Count(r => r.TopStep));
         position.Text = $"{current} / {n}";
         if (mini && n > 0) Status($"{current} / {n}");
         backStep.IsEnabled = current > 1;
@@ -85,10 +88,8 @@ partial class PanelWindow
         else
         {
             UpdateLayout(); RefreshNavigation();
-            if (rows.Children[index] is FrameworkElement el)
-            {
-                scroll.ScrollToVerticalOffset(Math.Max(0, el.TranslatePoint(new Point(0, 0), rows).Y - 6));
-            }
+            var row = rows.Children.OfType<DockPanel>().FirstOrDefault(x => x.Tag == note.Rows.ElementAtOrDefault(index));
+            if (row != null) scroll.ScrollToVerticalOffset(Math.Max(0, row.TranslatePoint(new Point(0, 0), rows).Y - 6));
         }
         Dirty(false);
     }

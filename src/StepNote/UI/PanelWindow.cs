@@ -42,6 +42,8 @@ partial class PanelWindow : Window
         Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); };
         Closing += (_, e) => { closing = true; if (!Flush()) { closing = false; e.Cancel = true; } };
         SizeChanged += (_, _) => Remember(); LocationChanged += (_, _) => Remember();
+        
+        
         CommandManager.AddPreviewCanExecuteHandler(this, (_, e) =>
         {
             if (e.Command == ApplicationCommands.Paste) { e.CanExecute = false; e.Handled = true; }
@@ -51,10 +53,25 @@ partial class PanelWindow : Window
             if (e.Command == ApplicationCommands.Paste) e.Handled = true;
         });
         DataObject.AddPastingHandler(this, (_, e) => e.CancelCommand());
+        PreviewMouseLeftButtonUp += (_, e) => { if (edgeDragTimer != null) { EndEdgeDrag(); e.Handled = true; } };
+        PreviewMouseMove += (_, e) => { if (edgeDragTimer != null && e.LeftButton == MouseButtonState.Released) EndEdgeDrag(); };
         PreviewKeyDown += (_, e) =>
         {
             if (passing) return;
-            if (e.Key == Key.Escape) { if (edge) DockEdge(); else if (library) Library(); else if (mini) Mini(); else Hide(); e.Handled = true; }
+            if (e.Key == Key.Escape) { if (Drill) LeaveDrill(); else if (edge) DockEdge(); else if (library) Library(); else if (mini) Mini(); else Hide(); e.Handled = true; }
+            if (e.Key == Key.Tab && !mini && !library && !edge && !Paragraph && !IsMemo && Keyboard.FocusedElement is TextBox)
+            {
+                var focusPart = editors.FirstOrDefault(x => x.Value == Keyboard.FocusedElement).Key;
+                if (focusPart != null && focusPart.Step)
+                {
+                    if (Keyboard.Modifiers == ModifierKeys.None)
+                    {
+                        e.Handled = true;
+                        ToggleLevel(focusPart);
+                    }
+                    else if (Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; Promote(focusPart); }
+                }
+            }
             if (Keyboard.Modifiers == ModifierKeys.Control)
             {
                 if (e.Key == Key.Z && undoImage && !library && !edge) { e.Handled = true; Undo(); return; }

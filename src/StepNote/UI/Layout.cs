@@ -1,10 +1,14 @@
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 namespace StepNote;
 partial class PanelWindow
 {
     Note note;
+    Part? drillParent;
+    bool Drill => drillParent != null && !library && !mini && !Paragraph && !IsMemo;
+    int DrillEnd => drillParent == null ? -1 : note.Rows.IndexOf(drillParent);
     bool IsMemo => note.Type == "备忘录";
     static readonly Brush Paper = Brush("#FFFEFC"), Rule = Brush("#E9E6DF"), Accent = Brush("#AD5324");
     static TextBlock Glyph(string code, double size, Brush color)
@@ -53,7 +57,25 @@ partial class PanelWindow
         if (edge)
         {
             shell.Padding = new Thickness(0); shell.CornerRadius = new CornerRadius(10);
-            shell.Child = Btn(note.Total == 0 ? "展开" : "✓\n" + note.Count + "\n/\n" + note.Total, DockEdge, true, "展开 StepNote"); changing = false; Visuals(); return;
+            var edgeBar = new Border
+            {
+                Background = Charcoal, CornerRadius = new CornerRadius(10), Cursor = Cursors.SizeAll,
+                Child = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        Txt("✓", 13, true), Txt(note.Total == 0 ? "" : note.Count.ToString(), 14, true),
+                        Txt(note.Total == 0 ? "" : "/", 12, true), Txt(note.Total == 0 ? "" : note.Total.ToString(), 12, true)
+                    }
+                }
+            };
+            foreach (var t in ((StackPanel)edgeBar.Child).Children.OfType<TextBlock>()) { t.Foreground = Brushes.White; t.HorizontalAlignment = HorizontalAlignment.Center; }
+            edgeBar.PreviewMouseLeftButtonDown += (_, e) => { if (e.ChangedButton == MouseButton.Left) BeginEdgeDrag(e); };
+            edgeBar.PreviewMouseLeftButtonUp += (_, e) => { if (edgeDragTimer != null) { EndEdgeDrag(); e.Handled = true; } };
+            edgeBar.MouseMove += (_, e) => { if (edgeDragTimer != null && e.LeftButton == MouseButtonState.Released) EndEdgeDrag(); };
+            shell.Child = edgeBar;
+            changing = false; Visuals(); return;
         }
         var root = new DockPanel(); shell.Child = root;
         Header(root);
@@ -76,6 +98,7 @@ partial class PanelWindow
             Add(foot, ActionButton(Paragraph ? "memo" : "step", Paragraph ? "分段" : "加步骤", Paragraph ? "末尾新增一段" : "添加可勾选的步骤", () => { if (Paragraph) NewParagraph(); else AppendStep(); }), Dock.Left);
             var compact = Btn("极简", Mini, true, "切换精简窗口");
             compact.Padding = Pad(11, 5); compact.FontSize = 12; Add(foot, compact, Dock.Right);
+            if (Drill) Add(foot, ActionButton("step", "加子步骤", "在当前主步骤下添加子步骤", AppendStep), Dock.Left);
             if (!IsMemo) Add(foot, ActionButton("star", "", note.Type == "模板" ? "从模板新建任务" : "收藏为模板", Collect, Muted), Dock.Right);
             Add(foot, Divider(), Dock.Right);
             Add(foot, ActionButton("pass", "", "鼠标穿透  Alt+" + prefs.PassKey, Pass), Dock.Right);
@@ -95,6 +118,15 @@ partial class PanelWindow
             void Hint() => placeholder.Visibility = title.Text.Length == 0 && !title.IsFocused ? Visibility.Visible : Visibility.Hidden;
             title.TextChanged += (_, _) => { note.Title = title.Text; Dirty(); Hint(); }; title.GotFocus += (_, _) => Hint(); title.LostFocus += (_, _) => Hint();
             titleGrid.Children.Add(placeholder); Hint(); top.Children.Add(titleGrid);
+        }
+        if (Drill)
+        {
+            var bar = new DockPanel { Margin = new Thickness(3, 2, 3, 8) };
+            bar.Children.Add(Rounded(Line(
+                Btn("‹  返回", () => LeaveDrill(), false, "返回主列表  Esc"),
+                Txt(drillParent!.Text.Trim() is { Length: > 0 } name ? name : "未命名步骤", 12, true)
+            ), Soft, 9));
+            Add(inside, bar, Dock.Top);
         }
         var line = countLine = new DockPanel { Margin = new Thickness(3, 5, 4, 8) }; Add(inside, line, Dock.Top);
         counter = Txt("", 11); counter.Foreground = Muted; Add(line, counter, Dock.Right);
@@ -126,8 +158,16 @@ partial class PanelWindow
     {
         if (welcome != null && (!note.Blank || note.Rows.Count != 1)) welcome.Visibility = Visibility.Collapsed;
         countLine.Visibility = Paragraph || mini || note.Total == 0 ? Visibility.Collapsed : Visibility.Visible;
-        progress.Maximum = Math.Max(1, note.Total); progress.Value = note.Count;
-        counter.Text = note.Total == 0 ? "自由笔记" : $"已完成 {note.Count}/{note.Total}";
+        if (Drill)
+        {
+            var range = DrillChildRange();
+            var group = range.start >= 0 ? note.Rows.GetRange(range.start, range.end - range.start) : new List<Part>();
+            note.ChildIndex = group.Count == 0 ? 0 : Math.Clamp(group.FindIndex(x => x == note.Rows.ElementAtOrDefault(note.Index)), 0, group.Count - 1);
+        }
+        var total = Drill ? NoteChildTotal() : note.Total;
+        var count = Drill ? NoteChildCount() : note.Count;
+        progress.Maximum = Math.Max(1, total); progress.Value = count;
+        counter.Text = Drill ? $"子步骤 {count}/{total}" : total == 0 ? "自由笔记" : $"已完成 {count}/{total}";
         RefreshNavigation();
     }
     void Status(string s) { status.Text = s; status.ToolTip = s; }
@@ -137,11 +177,12 @@ partial class PanelWindow
     }
     void Mini()
     {
+        if (Drill) LeaveDrill(false);
         if (library) library = false;
         mini = !mini; var a = SystemParameters.WorkArea;
         if (mini)
         {
-            if (!Paragraph && note.Rows.ElementAtOrDefault(note.Index)?.Step != true) note.Index = Math.Max(0, note.Rows.FindIndex(x => x.Step && !x.Done));
+            if (!Paragraph && note.Rows.ElementAtOrDefault(note.Index)?.Step != true) note.Index = Math.Max(0, note.Rows.FindIndex(x => x.TopStep && !x.Done));
             Shape(Math.Min(a.Width, prefs.MiniWidth), Math.Min(a.Height, prefs.MiniHeight), Left, Top);
         }
         else { Shape(normal.Width, normal.Height, normal.X, normal.Y); if (!Paragraph && note.Total > 0) { var target = scroll; Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (target == scroll && !edge && !mini && !library && note.Index < rows.Children.Count) NavigateTo(note.Index); })); } }
@@ -151,11 +192,53 @@ partial class PanelWindow
     {
         if (!edge)
         {
-            beforeEdge = new(Left, Top, Width, Height); edge = true; var a = SystemParameters.WorkArea;
+            if (!mini && !library) beforeEdge = new(Left, Top, Width, Height);
+            edge = true; var a = SystemParameters.WorkArea;
             Shape(53, 125, a.Right - 53, Math.Clamp(Top, a.Top, a.Bottom - 125));
         }
-        else { edge = false; Shape(beforeEdge.Width, beforeEdge.Height, beforeEdge.X, beforeEdge.Y); }
+        else
+        {
+            edge = false;
+            var a = SystemParameters.WorkArea;
+            Shape(beforeEdge.Width, beforeEdge.Height,
+                Math.Clamp(beforeEdge.X, a.Left, Math.Max(a.Left, a.Right - beforeEdge.Width)),
+                Math.Clamp(beforeEdge.Y, a.Top, Math.Max(a.Top, a.Bottom - beforeEdge.Height)));
+        }
     }
+    void BeginEdgeDrag(System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (edgeDragTimer != null) return;
+        var src = (UIElement)e.OriginalSource;
+        if (passing || e.LeftButton != MouseButtonState.Pressed) return;
+        e.Handled = true;
+        if (!Native.GetCursorPos(out var p)) return;
+        edgeDragStartX = p.X; edgeDragStartY = p.Y; edgeDragLeft = Left; edgeDragTop = Top;
+        edgeDragTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
+        var timer = edgeDragTimer; edgeDragMoved = false; edgeDragSource = src;
+        timer.Tick += (_, _) =>
+        {
+            if (!Native.GetCursorPos(out var q)) return;
+            var dx = q.X - edgeDragStartX; var dy = q.Y - edgeDragStartY;
+            if (!edgeDragMoved && Math.Abs(dx) < 5 && Math.Abs(dy) < 5) return;
+            edgeDragMoved = true;
+            var a = SystemParameters.WorkArea;
+            Left = Math.Clamp(edgeDragLeft + dx, a.Left, Math.Max(a.Left, a.Right - Width));
+            Top = Math.Clamp(edgeDragTop + dy, a.Top, Math.Max(a.Top, a.Bottom - Height));
+        };
+        timer.Start();
+    }
+    void MoveEdgeDrag(System.Windows.Point at) { }
+    void EndEdgeDrag()
+    {
+        if (edgeDragTimer == null) return;
+        edgeDragTimer.Stop(); edgeDragTimer = null;
+        if (edgeDragSource?.IsMouseCaptured == true) edgeDragSource.ReleaseMouseCapture();
+        edgeDragSource = null;
+        if (edgeDragMoved) beforeEdge = new(Left, Top, beforeEdge.Width, beforeEdge.Height);
+        else DockEdge();
+    }
+    DispatcherTimer? edgeDragTimer; UIElement? edgeDragSource; bool edgeDragMoved;
+    int edgeDragStartX, edgeDragStartY; double edgeDragLeft, edgeDragTop;
     void MoveStep(int d)
     {
         if (Paragraph)
@@ -165,12 +248,15 @@ partial class PanelWindow
             return;
         }
         var prev = note.Index;
-        for (int i = prev + d; i >= 0 && i < note.Rows.Count; i += d) if (note.Rows[i].Step) { NavigateTo(i); return; }
+        var (from, to) = Drill ? DrillChildRange() : (0, note.Rows.Count);
+        if (from < 0) { from = Math.Clamp(prev, 0, note.Rows.Count); to = from; }
+        for (int i = prev + d; i >= from && i < to; i += d) if (note.Rows[i].Step && (Drill || !note.Rows[i].ChildStep)) { NavigateTo(i); return; }
         if (d > 0)
         {
-            if (note.Rows.Last() is { Kind: "text", Text: "" } tail && note.Rows.Count > 1 && note.Rows[^2].Kind == "image")
+            var last = note.Rows[to - 1];
+            if (to > from && last is { Kind: "text", Text: "" } tail && note.Rows.Count > 1 && note.Rows[Math.Max(0, to - 2)].Kind == "image")
             {
-                Snapshot(); tail.Kind = "step"; note.Index = note.Rows.Count - 1; Changed(tail);
+                Snapshot(); tail.Kind = "step"; if (Drill) tail.Level = 1; note.Index = to - 1; Changed(tail);
             }
             else AppendStep();
         }

@@ -9,8 +9,10 @@ public sealed class ImportTests
     {
         var parts = Import.Parse("## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
 
-        Assert.Equal(3, parts.Count(x => x.Step));
+        Assert.Equal(4, parts.Count(x => x.Step));
         Assert.Equal("code", parts[2].Kind);
+        Assert.Single(parts, x => x.ChildStep);
+        Assert.Equal(3, parts.Count(x => x.TopStep));
     }
 
     [Fact]
@@ -26,7 +28,10 @@ public sealed class ImportTests
     {
         var parts = Import.Html("<ol><li>打开<ul><li>提示</li></ul></li><li>保存</li></ol>", _ => new Part());
 
-        Assert.Equal(2, parts.Count(x => x.Step));
+        Assert.Equal(3, parts.Count(x => x.Step));
+        Assert.Equal(2, parts.Count(x => x.TopStep));
+        Assert.Single(parts, x => x.ChildStep);
+        Assert.Equal("提示", parts.Single(x => x.ChildStep).Text);
     }
 
     [Fact]

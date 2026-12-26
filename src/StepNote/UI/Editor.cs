@@ -47,7 +47,9 @@ partial class PanelWindow
     {
         undoImage = false;
         if (undo.Count == 0) { Status("暂无结构修改"); return; }
-        note.Rows = undo.Pop(); note.Index = 0; Changed();
+        note.Rows = undo.Pop(); note.Index = 0;
+        if (drillParent != null && !note.Rows.Contains(drillParent)) drillParent = null;
+        Changed();
     }
     void Changed(Part? focus = null)
     {
@@ -63,12 +65,21 @@ partial class PanelWindow
         var offset = note.Offset;
         rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear();
         if (note.Rows.Count == 0) note.Rows.Add(new());
-        int start = mini && !Paragraph && note.Total > 0 ? Math.Clamp(note.Index, 0, note.Rows.Count - 1) : 0;
-        if (mini && !Paragraph && note.Total > 0 && !note.Rows[start].Step)
+        int start = 0, end = note.Rows.Count;
+        if (Drill)
         {
-            start = note.Rows.FindIndex(x => x.Step); note.Index = start;
+            int parent = note.Rows.IndexOf(drillParent!);
+            if (parent < 0) { LeaveDrill(); return; }
+            var (a, b) = ChildRange(parent);
+            start = a >= 0 ? a : parent;
+            end = a >= 0 ? b : parent + 1;
         }
-        for (int j = start; j < note.Rows.Count; j++)
+        else if (mini && !Paragraph && note.Total > 0)
+        {
+            start = Math.Clamp(note.Index, 0, note.Rows.Count - 1);
+            if (!note.Rows[start].Step) { start = note.Rows.FindIndex(x => x.Step); note.Index = start; }
+        }
+        for (int j = start; j < end; j++)
         {
             Part p = note.Rows[j];
             if (!Paragraph && j + 1 < note.Rows.Count && Import.CodePair(p, note.Rows[j + 1]) && !p.Step)
@@ -78,7 +89,11 @@ partial class PanelWindow
             string language = p.Kind == "code" ? CodeLanguage(p) : "";
             if (j > start && !Paragraph && !p.Step && !note.Rows[j - 1].Step && Import.CodePair(note.Rows[j - 1], p)) language = Import.Lang(note.Rows[j - 1].Text);
             if (mini && j > start && p.Step) break;
-            var row = new DockPanel { Tag = p, AllowDrop = true, Background = Brushes.Transparent, Margin = new Thickness(!p.Step && p.Kind != "code" && j > 0 && note.Rows.Take(j).Any(r => r.Step) ? 27 : 0, mini ? 0 : p.Step ? 8 : 0, 2, mini ? 0 : 2) };
+            double indent = !mini && !Drill && p.ChildStep ? 20 : 0;
+            var row = new DockPanel { Tag = p, AllowDrop = true, Background = Brushes.Transparent };
+            row.Margin = indent > 0
+                ? new Thickness(indent, 2, 2, 1)
+                : new Thickness(!p.Step && p.Kind != "code" && j > start && note.Rows.Take(j).Any(r => r.Step) ? 27 : 0, mini ? 0 : p.Step ? 8 : 0, 2, mini ? 0 : 2);
             rows.Children.Add(row);
             row.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(typeof(Part)) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
             row.Drop += (_, e) => { if (e.Data.GetData(typeof(Part)) is Part from && from != p) { Reorder(from, p); e.Handled = true; } };
@@ -97,10 +112,33 @@ partial class PanelWindow
             menu.VerticalAlignment = VerticalAlignment.Top; Add(row, menu, Dock.Right);
             if (p.Step)
             {
-                var cb = new CheckBox { IsChecked = p.Done, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3, 8, 6, 0), ToolTip = "标记完成" };
+                var cb = new CheckBox { IsChecked = p.Done, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3, p.ChildStep ? 5 : 8, 6, 0), ToolTip = "标记完成" };
                 CheckStyle(cb); Add(row, cb, Dock.Left);
                 void SyncCheck() { p.Done = cb.IsChecked == true; note.Finished = false; note.Index = note.Rows.IndexOf(p); Dirty(); UpdateCount(); if (editors.TryGetValue(p, out var editor)) { StyleText(editor, p); if (editor.Tag is Action show) show(); } }
                 cb.Checked += (_, _) => SyncCheck(); cb.Unchecked += (_, _) => SyncCheck();
+                if (p.TopStep && !mini && !Drill && !Paragraph && !IsMemo)
+                {
+                    int count = ChildCount(p), done = DoneChildCount(p);
+                    var enter = Btn("›", () => EnterDrill(p), false, "双击进入子步骤");
+                    enter.Padding = Pad(5, 1); enter.FontSize = 14; enter.MinHeight = 24; enter.Margin = Pad(2, 0);
+                    enter.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    var badge = Txt(count > 0 ? $"{done}/{count} 子步骤" : "", 11);
+                    badge.Foreground = Muted; badge.Margin = Pad(3, 0); badge.Margin = new Thickness(3, 0, 0, 0);
+                    badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    var sub = Line(badge, enter); sub.VerticalAlignment = VerticalAlignment.Top; sub.Margin = new Thickness(0, 7, 0, 0);
+                    Add(row, sub, Dock.Right);
+                    row.ToolTip = "双击进入子步骤，按 Esc 返回";
+                    row.PreviewMouseLeftButtonDown += (_, e) =>
+                    {
+                        if (e.ClickCount != 2) return;
+                        if (e.OriginalSource is DependencyObject src)
+                        {
+                            for (var d = src; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+                                if (d is TextBox or System.Windows.Controls.Primitives.ButtonBase or CheckBox) return;
+                        }
+                        e.Handled = true; EnterDrill(p);
+                    };
+                }
             }
             if (p.Kind == "image")
             {
@@ -147,7 +185,7 @@ partial class PanelWindow
                 box.SelectionChanged += (_, _) => { if (box.IsKeyboardFocused) ProsePosition(p, box.CaretIndex); };
             }
             box.TextChanged += (_, _) => { p.Text = box.Text; Dirty(); if (note.Total == 0) RefreshNavigation(); if (!Paragraph && !mini && !IsMemo && title.Text.Length == 0 && title.Parent is Grid g && g.Children.Count > 1 && g.Children[1] is TextBlock tb) { tb.Text = note.Blank ? "步骤标题" : note.Label; tb.Foreground = note.Blank ? Muted : Ink; } };
-            box.GotKeyboardFocus += (_, _) => { box.Background = Brushes.Transparent; if (!mini) { int x = note.Rows.FindLastIndex(note.Rows.IndexOf(p), v => v.Step); if (x >= 0) note.Index = x; RefreshNavigation(); } };
+            box.GotKeyboardFocus += (_, _) => { box.Background = Brushes.Transparent; if (!mini) { int x = note.Rows.FindLastIndex(note.Rows.IndexOf(p), v => v.TopStep); if (x >= 0) note.Index = x; RefreshNavigation(); } };
             box.LostKeyboardFocus += (_, _) => StyleText(box, p);
             box.PreviewKeyDown += (_, e) =>
             {
@@ -166,6 +204,7 @@ partial class PanelWindow
                     return;
                 }
                 if (e.Key == Key.Enter && (Keyboard.Modifiers == ModifierKeys.Control || p.Step && Keyboard.Modifiers == ModifierKeys.None)) { e.Handled = true; Split(p, box.CaretIndex); }
+
                 if (e.Key == Key.Back && box.Text.Length == 0 && note.Rows.Count > 1) { e.Handled = true; Delete(p); }
             };
             void Paste(IDataObject data)
@@ -238,7 +277,7 @@ partial class PanelWindow
     void StyleText(TextBox box, Part p)
     {
         TextBlock.SetLineHeight(box, IsMemo || Paragraph ? 27 : 22);
-        box.FontSize = p.Step || p.Kind == "head" ? 15.5 : p.Kind == "code" ? 13 : IsMemo || Paragraph ? 15 : 14;
+        box.FontSize = p.Step || p.Kind == "head" ? (p.ChildStep ? 14.5 : 15.5) : p.Kind == "code" ? 13 : IsMemo || Paragraph ? 15 : 14;
         box.FontWeight = p.Step || p.Kind == "head" ? FontWeights.SemiBold : FontWeights.Normal;
         box.Foreground = p.Done ? Muted : p.Step || p.Kind == "head" ? Ink : Brush("#57534E");
         box.TextDecorations = p.Step && p.Done ? TextDecorations.Strikethrough : null;
@@ -286,8 +325,13 @@ partial class PanelWindow
         if (before == "") note.Rows.RemoveAt(i); else { p.Text = before; i++; }
         if (after.Length > 0) input.Add(new(after));
         if (input.Last().Kind == "image") input.Add(new());
+        if (p.ChildStep || Drill)
+        {
+            foreach (var v in input) if (v.TopStep) v.Level = 1;
+        }
         note.Rows.InsertRange(i, input);
-        int next = note.Rows.FindIndex(i, x => x.Step); note.Index = next >= 0 ? next : Math.Max(0, note.Rows.FindLastIndex(i, x => x.Step));
+        int next = note.Rows.FindIndex(i, x => x.ChildStep && Drill || x.TopStep && !Drill);
+        note.Index = next >= 0 ? next : Math.Max(0, note.Rows.FindLastIndex(i, x => x.ChildStep && Drill || x.TopStep && !Drill));
         var target = input.FirstOrDefault(v => v.Kind != "image");
         if (mini) { Mini(); Dirty(); } else Changed();
         if (target != null && editors.TryGetValue(target, out var box2))
@@ -297,16 +341,39 @@ partial class PanelWindow
     }
     void AppendStep()
     {
-        Snapshot(); if (note.Rows.Count == 1 && note.Rows[0].Text == "") note.Rows.Clear(); var x = new Part("", "step"); note.Rows.Add(x); note.Index = note.Rows.Count - 1; Changed(x);
+        Snapshot();
+        if (Drill)
+        {
+            var (_, end) = DrillChildRange();
+            var x = new Part("", "step") { Level = 1 };
+            int at = end >= 0 ? end : note.Rows.IndexOf(drillParent!) + 1;
+            if (note.Rows.Count == 1 && note.Rows[0].Text == "") note.Rows.Clear();
+            note.Rows.Insert(Math.Clamp(at, 0, note.Rows.Count), x);
+            note.Index = note.Rows.IndexOf(x);
+            Changed(x); return;
+        }
+        if (note.Rows.Count == 1 && note.Rows[0].Text == "") note.Rows.Clear(); var added = new Part("", "step"); note.Rows.Add(added); note.Index = note.Rows.Count - 1; Changed(added);
     }
     void Split(Part p, int pos)
     {
-        Snapshot(); if (p.Kind == "text" && !IsMemo) p.Kind = "step"; var x = new Part(p.Text[pos..], "step"); p.Text = p.Text[..pos]; var i = note.Rows.IndexOf(p) + 1; note.Rows.Insert(i, x); note.Index = i; Changed(x);
+        Snapshot();
+        if (p.Kind == "text" && !IsMemo) p.Kind = "step";
+        var x = new Part(p.Text[pos..], "step") { Level = (p.TopStep && Drill) || p.ChildStep ? 1 : 0 }; p.Text = p.Text[..pos]; var i = note.Rows.IndexOf(p) + 1; note.Rows.Insert(i, x); note.Index = i; Changed(x);
     }
     void Delete(Part p)
     {
         int i = note.Rows.IndexOf(p); if (i < 0) return;
-        Snapshot(); note.Rows.RemoveAt(i);
+        Snapshot();
+        if (Drill && p.ChildStep && p.Text == "" && note.Rows.Count > 1)
+        {
+            note.Rows.RemoveAt(i);
+            var (s, e) = DrillChildRange();
+            if (s < 0) { LeaveDrill(); return; }
+            note.Index = Math.Clamp(i >= s ? i - 1 : i, s, e - 1);
+            Changed(note.Rows[note.Index]); return;
+        }
+        if (Drill && drillParent == p) { note.Rows.RemoveAt(i); LeaveDrill(); return; }
+        if (!(Drill && drillParent == p)) note.Rows.RemoveAt(i);
         if (i < note.Index) note.Index--;
         if (p.Kind == "image")
         {
@@ -319,9 +386,11 @@ partial class PanelWindow
     {
         if (!note.Rows.Contains(from) || !note.Rows.Contains(to) || from == to) return;
         var list = note.Rows; int i = list.IndexOf(from), j = list.IndexOf(to);
-        int end = from.Step ? list.FindIndex(i + 1, x => x.Step) : i + 1; if (end < 0) end = list.Count;
+        if (from.ChildStep && to.TopStep) return;
+        if (from.TopStep && to.ChildStep) return;
+        int end = from.TopStep ? list.FindIndex(i + 1, x => !x.ChildStep) : from.ChildStep ? list.FindIndex(i + 1, x => !x.ChildStep) : i + 1; if (end < 0) end = list.Count;
         if (j >= i && j < end) return;
-        if (j > i) { if (from.Step && to.Step) { j = list.FindIndex(j + 1, x => x.Step); if (j < 0) j = list.Count; } else j++; }
+        if (j > i) { if (from.Step && to.TopStep) { j = list.FindIndex(j + 1, x => !x.ChildStep); if (j < 0) j = list.Count; } else if (from.ChildStep && to.ChildStep) { j = list.FindLastIndex(j, x => x.ChildStep) + 1; } else j++; }
         Snapshot(); var moving = list.GetRange(i, end - i); list.RemoveRange(i, end - i); list.InsertRange(j > i ? j - moving.Count : j, moving); Changed();
     }
     static void Item(ContextMenu m, string label, Action a) { var it = new MenuItem { Header = label }; it.Click += (_, _) => a(); m.Items.Add(it); }
@@ -332,6 +401,9 @@ partial class PanelWindow
         {
             if (!Paragraph) Item(m, p.Step ? "取消步骤标记 / 并入上一段" : "标记为步骤", () => { Snapshot(); p.Kind = p.Step ? "text" : "step"; p.Done = false; Changed(); });
             if (!Paragraph) Item(m, "在光标处分成两步  Ctrl+Enter", () => Split(p, editors[p].CaretIndex));
+            if (!Paragraph && p.Step && p.ChildStep) Item(m, "升为主步骤  Shift+Tab", () => Promote(p));
+            if (!Paragraph && p.TopStep) Item(m, "降为子步骤  Tab", () => Demote(p));
+            if (!Paragraph && p.TopStep && p.Level == 0 && note.Rows.IndexOf(p) + 1 < note.Rows.Count && note.Rows[note.Rows.IndexOf(p) + 1].ChildStep) Item(m, "进入子步骤", () => EnterDrill(p));
             Item(m, "复制本段", () => { try { Clipboard.SetText(p.Text); } catch (Exception) { Status("剪贴板忙，请重试"); } });
             if (!Paragraph) Item(m, p.Kind == "code" ? "作为普通文字" : "作为代码块", () => { Snapshot(); p.Kind = p.Kind == "code" ? "text" : "code"; p.Done = false; Changed(); });
         }

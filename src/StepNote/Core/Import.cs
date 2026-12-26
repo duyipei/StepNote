@@ -74,8 +74,6 @@ static class Import
     {
         var s = input.Replace("\r\n", "\n").Replace('\r', '\n');
         var lines = s.Split('\n');
-        var indent = lines.Where(l => l.Trim() != "").Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
-        if (indent > 0) s = string.Join("\n", lines.Select(l => l.Length >= indent ? l[indent..] : ""));
         var parts = Parse(s);
         Classify(parts);
         if (remember && parts.Count > 0) parts[0].Raw = input;
@@ -87,6 +85,19 @@ static class Import
         bool bullet(Part p) => p.Kind == "text" && Regex.IsMatch(p.Text, @"^(?:[-+*•●▪◦☐✅☑]\s*|\[[ xX]\]\s+)");
         bool action(Part p) => p.Kind == "text" && !string.IsNullOrWhiteSpace(p.Text) && !char.IsWhiteSpace(p.Text[0]) && !p.Text.StartsWith("[图片]") && !Regex.IsMatch(p.Text, @"^(注意|提示|说明|备注|警告|例如|示例|⚠|💡)\s*[:：]?");
         GroupCommands(parts);
+        if (parts.Any(p => p.ChildStep))
+        {
+            foreach (var p in parts)
+            {
+                if (p.Level > 0)
+                {
+                    if (p.Kind != "code") p.Kind = "step";
+                    p.Level = 1;
+                }
+            }
+            foreach (var p in parts.Where(p => p.Level == 0 && p.Kind == "text" && Regex.IsMatch(p.Text, @"^\s*[-+*•]\s+"))) p.Kind = "step";
+            return;
+        }
         if (parts.Any(p => p.Step)) return;
         if (parts.Count(p => p.Kind == "head") >= 2)
         {
@@ -169,8 +180,14 @@ static class Import
             if (t == "") continue;
             var title = Regex.IsMatch(t, @"^#{1,6}\s");
             var label = Regex.Replace(t, @"^#{1,6}\s+", "").Replace("**", "");
-            bool step = (raw.Length == raw.TrimStart().Length || title) && Regex.IsMatch(label.TrimStart(), @"^(?:第\s*[零〇一二三四五六七八九十百\d]+\s*步|步骤\s*[一二三四五六七八九十\d]+|step\s*\d+(?!\d)|[（(]\d+[)）]|[一二三四五六七八九十]+[、．.]|[①-⑳]|\d+[、．)）]|\d+\.(?!\d)|[-*] \[[ xX]\])", RegexOptions.IgnoreCase);
-            parts.Add(new(step || title ? label : raw, step ? "step" : title ? "head" : "text"));
+            bool indented = raw.Length > raw.TrimStart().Length;
+            bool numbered = Regex.IsMatch(label.TrimStart(), @"^(?:第\s*[零〇一二三四五六七八九十百\d]+\s*步|步骤\s*[一二三四五六七八九十\d]+|step\s*\d+(?!\d)|[（(]\d+[)）]|[一二三四五六七八九十]+[、．.]|[①-⑳]|\d+[、．)）]|\d+\.(?!\d))", RegexOptions.IgnoreCase);
+            bool checkbox = Regex.IsMatch(label.TrimStart(), @"^[-*]\s+\[[ xX]\]");
+            bool bulletLine = !numbered && !checkbox && Regex.IsMatch(label.TrimStart(), @"^(?:[-+*•]\s+|\[[ xX]\]\s+)");
+            bool childBullet = bulletLine && (indented || Regex.IsMatch(raw, @"^\s{2,}"));
+            bool child = (indented && numbered && !title) || childBullet;
+            bool step = (numbered || title || bulletLine || checkbox) && (!indented || numbered || bulletLine || checkbox);
+            parts.Add(new(step || title ? label : raw, step ? "step" : title ? "head" : "text") { Level = step && child ? 1 : 0 });
         }
         if (fence) Emit();
         return parts;
@@ -213,9 +230,38 @@ static class Import
             if (name == "li")
             {
                 Flush();
+                int itemDepth = 0; for (var anc = x.ParentNode; anc != null; anc = anc.ParentNode) if (anc.Name == "li") itemDepth++;
                 var n = x.ParentNode.ChildNodes.TakeWhile(y => y != x).Count(y => y.Name == "li") + x.ParentNode.GetAttributeValue("start", 1);
-                buf.Append(new string(' ', depth * 2) + (x.ParentNode.Name == "ol" ? n + ". " : "• "));
-                depth++;
+                var li = new Part("", "step") { Level = Math.Min(1, itemDepth) };
+                a.Add(li);
+                foreach (var y in x.ChildNodes)
+                {
+                    if (y.Name is "ul" or "ol")
+                    {
+                        Flush();
+                        foreach (var child in y.ChildNodes.Where(z => z.Name == "li")) Walk(child, depth + 1);
+                        continue;
+                    }
+                    if (li.Text == "" && y.NodeType == HtmlNodeType.Text)
+                    {
+                        var text = Regex.Replace(HtmlEntity.DeEntitize(y.InnerText), @"\s+", " ").Trim();
+                        if (text != "") { li.Text = text; continue; }
+                    }
+                    if (li.Text == "" && y.Name is "p" or "div" or "span" or "strong" or "b" or "em" or "code")
+                    {
+                        var text = Regex.Replace(HtmlEntity.DeEntitize(y.InnerText), @"\s+", " ").Trim();
+                        if (text != "") { li.Text = text; continue; }
+                    }
+                    if (y.NodeType == HtmlNodeType.Text) continue;
+                    Walk(y, depth + 1);
+                }
+                if (li.Text == "") a.Remove(li);
+                else if (itemDepth == 0 && x.ParentNode.Name == "ul")
+                {
+                    var prefix = x.ParentNode.Name == "ol" ? n + ". " : "• ";
+                    li.Text = prefix + li.Text;
+                }
+                Flush(); return;
             }
             if (name is "h1" or "h2" or "h3" or "h4") { Flush(); buf.Append("## "); }
             if (name == "br") { Flush(); return; }

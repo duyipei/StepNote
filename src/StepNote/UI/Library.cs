@@ -32,7 +32,7 @@ partial class PanelWindow
     {
         if (!Flush()) return;
         if (!store.Notes.Contains(n)) store.Notes.Add(n);
-        note = n; undo.Clear(); undoImage = false; library = clean = false;
+        note = n; undo.Clear(); undoImage = false; library = clean = false; drillParent = null;
         if (mini) Mini(); else Build();
         Dirty(false);
     }
@@ -53,6 +53,7 @@ partial class PanelWindow
     void Library()
     {
         if (!Flush()) return;
+        if (Drill) LeaveDrill(false);
         if (mini) Mini();
         library = !library; if (library) { memoTab = IsMemo; query = ""; }
         Build();

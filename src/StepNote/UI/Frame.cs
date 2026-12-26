@@ -35,6 +35,7 @@ partial class PanelWindow
     }
     void ResizeFrame()
     {
+        if (edge) return;
         var host = new Grid(); var content = shell.Child; shell.Child = null; host.Children.Add(content); shell.Child = host;
         foreach (int x in new[] { -1, 0, 1 }) foreach (int y in new[] { -1, 0, 1 })
             {

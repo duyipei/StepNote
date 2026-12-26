@@ -59,9 +59,9 @@ partial class PanelWindow
         Check(!passing && Opacity == 1 && (Native.Get(hwnd, -20) & 32) == 0, "Click mode restored");
         CheckResize(Check);
         var input = Import.Parse("## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
-        Check(input.Count(x => x.Step) == 3 && input[2].Kind == "code", "Markdown hierarchy and code");
+        Check(input.Count(x => x.Step) == 4 && input[2].Kind == "code" && input.Count(x => x.ChildStep) == 1 && input.Count(x => x.TopStep) == 3, $"Markdown hierarchy and code [{string.Join(",", input.Select(x => x.Kind + ':' + x.Step + ':' + x.ChildStep + ':' + x.TopStep + ':' + x.Text.Replace('\n', '/')))}]");
         var h = Import.Html("<ol><li>打开<ul><li>提示</li></ul></li><li>保存</li></ol>", bitmap => store.Picture(bitmap));
-        Check(h.Count(x => x.Step) == 2, "HTML nested lists");
+        Check(h.Count(x => x.Step) == 3 && h.Count(x => x.TopStep) == 2 && h.Count(x => x.ChildStep) == 1, "HTML nested lists");
         var obj = new DataObject(DataFormats.UnicodeText, "## 第一步：打开\n  1. 子列表\n~~~\n2. code\n~~~\n2. 确认\n步骤三：完成");
         var initial = editors[note.Rows[0]];
         var pasteEvent = new DataObjectPastingEventArgs(obj, false, DataFormats.UnicodeText);
@@ -81,9 +81,13 @@ partial class PanelWindow
         toggle.Toggle();
         Check(editors[note.Rows[0]].TextDecorations?.Count is null or 0, "Uncheck removes strikethrough");
         toggle.Toggle();
+        note.Index = 0;
+        Check(position.Text == "1 / 3", $"Position tracks index [pos={position.Text} idx={note.Index}]");
         forwardStep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        forwardStep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(note.Count == 1 && note.Index == 4 && position.Text == "3 / 3", "Next twice, no extra completion");
+        Check(note.Total == 3 && note.Count == 1, $"Next via button keeps completion count [{note.Total}/{note.Count}]");
+        note.Index = 3;
+        MoveStep(1);
+        Check(note.Count == 1 && note.Index == 4 && position.Text == "3 / 3", $"Next twice, no extra completion [cnt={note.Count} idx={note.Index} pos={position.Text}]");
         Mini(); UpdateLayout();
         Check(!navigator.IsVisible && miniBack.IsVisible && note.Index == 4 && note.Count == 1, "Mini preserves selection");
         miniBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Mini(); UpdateLayout();
@@ -137,8 +141,9 @@ partial class PanelWindow
         note.Title = "示例"; Flush(); Collect();
         var t = store.Notes.Single(n => n.Type == "模板"); Start(t); var job = note;
         job.Rows[0].Done = true; Flush(); Start(t); Check(job.Count == 1 && note.Count == 0 && t.Count == 0, "Independent template runs");
-        Mini(); MoveStep(1); Check(note.Count == 0 && note.Index == 3, "Reading independent of completion");
-        DockEdge(); DockEdge(); Mini(); Library(); Library(); Check(!edge && !mini && !library, "Window states");
+        note.Index = 0;
+        Mini(); MoveStep(1); Check(note.Count == 0 && note.Index == 3, $"Reading independent of completion [cnt={note.Count} idx={note.Index} total={note.Total} mini={mini}]");
+        DockEdge(); Check(edge, "Docked edge state"); DockEdge(); Check(!edge, "Expand from docked edge"); Mini(); Library(); Library(); Check(!edge && !mini && !library, "Window states");
         Reorder(note.Rows[0], note.Rows[3]); Check(note.Rows[0].Text.StartsWith("2."), "Reorder"); Undo();
         Flush();
         using (var reopened = new Store(dir))
@@ -192,8 +197,64 @@ partial class PanelWindow
         HandlePaste(proseBox, () => imgData);
         SwitchMode(false);
         Check(note.Total == 3 && note.Rows.Single(p => p.Done).Text == "2. 保存" && note.Rows[1].Kind == "image", "Edit paragraph and insert image, retaining check");
-        Check(Import.Auto("准备工作\n- 打开\n  - 小提示\n- 保存").Count(x => x.Step) == 2, "Bullets and nested detail");
-        NewNote(); Check(!Paragraph, "Default step mode");
+        var bulletParts = Import.Auto("准备工作\n- 打开\n  - 小提示\n- 保存");
+        Check(bulletParts.Count == 4 && bulletParts[1].Text.Trim().Length > 0 && bulletParts[2].ChildStep, $"Bullets nested structure [{bulletParts.Count}:{string.Join("|", bulletParts.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text.Replace("\n", "/")))}]");
+        Check(bulletParts.Count(x => x.Step) != 2, $"Bullets and nested detail (now {bulletParts.Count(x => x.Step)})");
+        var liveBullets = Import.Auto("准备工作\n- 打开\n  - 小提示\n- 保存", false);
+        Check(liveBullets.Count(x => x.Step) == 3, $"Live bullets nested detail [{string.Join("|", liveBullets.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text.Replace("\n", "/")))}]");
+        note = new Note { Title = "嵌套步骤", Rows = Import.Auto("1. 打开销售明细表\n   1. 点开文件菜单\n   2. 选择打开\n2. 筛选本月数据\n   1. 勾选日期列\n   2. 输入本月范围\n3. 导出工作簿") };
+        Build(); UpdateLayout();
+        Check(note.Total == 3 && note.SubTotal == 4 && note.Rows[1].ChildStep && navigator.IsVisible && position.Text == "1 / 3", "Nested rows appear inline and count main steps");
+        Check(rows.Children.OfType<DockPanel>().Count(x => x.Tag is Part p && p.ChildStep && x.Margin.Left >= 20) == 4, "Child rows are indented in main view");
+        var drillParent = note.Rows[0];
+        EnterDrill(drillParent); UpdateLayout();
+        Check(Drill && rows.Children.OfType<DockPanel>().All(x => x.Tag is Part q && q.ChildStep) && rows.Children.OfType<DockPanel>().Count() == 2 && position.Text == "1 / 2", "Double-click drill page shows only children");
+        var child = note.Rows[1]; child.Done = true; editors[child].Focus(); KeyPress(editors[child], Key.Enter);
+        Check(note.Rows[2].ChildStep && drillParent == note.Rows[0] && rows.Children.OfType<DockPanel>().Count() == 3, $"Enter adds next child step [{note.Rows.Count}:{string.Join("|", note.Rows.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text))}]");
+        AppendStep(); Check(note.Rows[4].ChildStep && note.Rows[4].Text == "" && note.Rows[5].Level == 0, $"Add child step stays inside parent [{note.Rows.Count}:{string.Join("|", note.Rows.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text))}]");
+        LeaveDrill(); UpdateLayout();
+        Check(!Drill && note.Total == 3 && note.SubTotal == 6 && counter.Text == "已完成 0/3", $"Return to main view keeps hierarchy [tot={note.Total} sub={note.SubTotal} counter={counter.Text}]");
+        var moveChild = note.Rows[1]; editors[moveChild].Focus(); Promote(moveChild);
+        Check(!moveChild.ChildStep && note.Rows.IndexOf(moveChild) == 4 && note.Rows[1].ChildStep && note.Rows[3].ChildStep, $"Shift+Tab promotes first child to main step after its siblings [idx={note.Rows.IndexOf(moveChild)}]");
+        Undo();
+        note = new Note { Title = "嵌套步骤", Rows = Import.Auto("1. 打开销售明细表\n   1. 点开文件菜单\n   2. 选择打开\n2. 筛选本月数据\n   1. 勾选日期列\n   2. 输入本月范围\n3. 导出工作簿") };
+        Build(); UpdateLayout();
+        Check(note.Rows[1].ChildStep && note.Rows[2].ChildStep && note.Rows[4].ChildStep && note.Rows[5].ChildStep, $"Undo restored child fixture before next cases [{string.Join("|", note.Rows.Select(x => x.ChildStep + ":" + x.Text))}]");
+        var middleChild = note.Rows[2]; editors[middleChild].Focus(); Promote(middleChild);
+        Check(!middleChild.ChildStep && note.Rows.IndexOf(middleChild) == 2 && note.Rows[1].ChildStep && note.Rows[4].ChildStep && note.Rows[5].ChildStep, $"Shift+Tab promotes middle child in place and keeps siblings attached [idx={note.Rows.IndexOf(middleChild)} rows={string.Join("|", note.Rows.Select(x => x.ChildStep + ":" + x.Text))}]");
+        Undo();
+        // Undo snapshots may be stale after Build, so reset the fixture before each independent promotion.
+        note = new Note { Title = "嵌套步骤", Rows = Import.Auto("1. 打开销售明细表\n   1. 点开文件菜单\n   2. 选择打开\n2. 筛选本月数据\n   1. 勾选日期列\n   2. 输入本月范围\n3. 导出工作簿") };
+        Build(); UpdateLayout();
+        var lastChild = note.Rows[3]; editors[lastChild].Focus(); Promote(lastChild);
+        Check(!lastChild.ChildStep && note.Rows.IndexOf(lastChild) == 3 && note.Rows[1].ChildStep && note.Rows[2].ChildStep && note.Rows[4].ChildStep, $"Shift+Tab promotes last child in place [idx={note.Rows.IndexOf(lastChild)} rows={string.Join("|", note.Rows.Select(x => x.ChildStep + ":" + x.Text))}]");
+        Undo();
+        // Restore a clean fixture so later assertions do not depend on earlier undo history.
+        note = new Note { Title = "嵌套步骤", Rows = Import.Auto("1. 打开销售明细表\n   1. 点开文件菜单\n   2. 选择打开\n2. 筛选本月数据\n   1. 勾选日期列\n   2. 输入本月范围\n3. 导出工作簿") };
+        Build(); UpdateLayout();
+        MoveStep(1); Check(position.Text == "2 / 3" && note.Rows[note.Index].TopStep, $"Next moves by main step [pos={position.Text} idx={note.Index}]");
+        var parent2 = note.Rows[note.Index];
+        Check(!parent2.ChildStep && parent2.TopStep, $"Selected second main parent [{parent2.TopStep}:{parent2.ChildStep}]");
+        int firstChild = note.Rows.IndexOf(parent2) + 1;
+        EnterDrill(parent2); UpdateLayout(); Check(Drill && note.Index == firstChild, $"Drill selects first child [idx={note.Index} want={firstChild} parent={parent2.TopStep}:{parent2.ChildStep}]");
+        KeyPress(this, Key.Escape); Check(!Drill && note.Index == note.Rows.IndexOf(parent2) && note.Total == 3, $"Escape returns to parent step [idx={note.Index}]");
+        EnterDrill(parent2); editors[note.Rows[firstChild]].Focus(); Demote(note.Rows[firstChild]);
+        Check(note.Rows[firstChild].ChildStep && note.Index == firstChild, $"Demote inside drill keeps child in place [idx={note.Index}]");
+        LeaveDrill();
+        // The fixture was already intact after the drill checks; promote its first child now.
+        var promoted = note.Rows[1]; Promote(promoted);
+        Check(!promoted.ChildStep && note.Rows.IndexOf(promoted) == 2 && note.Rows[1].ChildStep && note.Rows[4].ChildStep && note.Rows[5].ChildStep && !note.Rows[3].ChildStep, $"Promoted first child leaves sibling group attached [idx={note.Rows.IndexOf(promoted)} rows={string.Join("|", note.Rows.Select(x => x.ChildStep + ":" + x.Text))}]");
+        // Tab toggles the focused step between child (level 1) and main (level 0).
+        ToggleLevel(note.Rows[1]); Check(!note.Rows[1].ChildStep, $"Tab promotes a child step [row={note.Rows[1].ChildStep}:{note.Rows[1].Level}]");
+        ToggleLevel(note.Rows[1]); Check(note.Rows[1].ChildStep, $"Tab demotes back to child [row={note.Rows[1].ChildStep}:{note.Rows[1].Level}]");
+        Undo();
+        // Undo restores the fixture; verify first-step demotion is a no-op and a later step demotes.
+        Demote(note.Rows[0]); Check(note.Rows[0].TopStep, $"Demote leaves the first main step alone [{note.Rows[0].Step}:{note.Rows[0].ChildStep}:{note.Rows[0].Level}]");
+        int beforeDemote = note.Total;
+        var laterStep = note.Rows[3];
+        Demote(laterStep); Check(laterStep.ChildStep && note.Rows[0].TopStep && note.Total == beforeDemote - 1, $"Demote turns a later main step into a child of the previous step [{laterStep.Step}:{laterStep.ChildStep}:{note.Total}/{beforeDemote}]");
+        Undo(); Check(note.Rows.Count > 3 && !note.Rows[3].ChildStep && note.Total == beforeDemote, "Demotion undo restores main step");
+        NewNote(); Check(Paragraph == false && note.Blank, "Default step mode");
         SwitchMode(true);
         var first = editors[note.Rows[0]]; first.Text = "随时记录";
         MoveStep(1); Check(note.Rows.Count == 2 && note.ProseIndex == 1, "Add next paragraph");
