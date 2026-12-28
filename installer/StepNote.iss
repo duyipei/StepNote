@@ -51,6 +51,7 @@ Name: "{autoprograms}\StepNote"; Filename: "{app}\StepNote.exe"
 Name: "{autodesktop}\StepNote"; Filename: "{app}\StepNote.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{sys}\icacls.exe"; Parameters: """{app}\StepNote.exe"" /setintegritylevel Medium"; Flags: runhidden; StatusMsg: "Configuring StepNote..."
 Filename: "{app}\StepNote.exe"; Description: "Launch StepNote"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

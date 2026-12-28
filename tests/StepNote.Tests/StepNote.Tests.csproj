@@ -15,4 +15,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\StepNote\StepNote.csproj" />
   </ItemGroup>
+  <!-- The workspace directory may carry a Low integrity label; the test host would then run at Low IL and fail to open its parent process handle. -->
+  <Target Name="SetMediumIntegrity" AfterTargets="Build">
+    <Exec Command="icacls &quot;$(TargetDir)testhost.exe&quot; /setintegritylevel Medium &gt;nul 2&gt;nul" ContinueOnError="true" />
+    <Exec Command="icacls &quot;$(TargetDir)StepNote.exe&quot; /setintegritylevel Medium &gt;nul 2&gt;nul" ContinueOnError="true" />
+  </Target>
 </Project>

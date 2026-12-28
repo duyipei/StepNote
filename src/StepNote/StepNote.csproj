@@ -24,5 +24,11 @@
 <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.7" />
 <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
 </ItemGroup>
+<Target Name="SetMediumIntegrity" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT'">
+  <Exec Command="if exist &quot;$(TargetDir)$(TargetName).exe&quot; icacls &quot;$(TargetDir)$(TargetName).exe&quot; /setintegritylevel Medium &gt;nul 2&gt;&amp;1" />
+</Target>
+<Target Name="SetMediumIntegrityPublish" AfterTargets="Publish" Condition="'$(OS)' == 'Windows_NT'">
+  <Exec Command="if exist &quot;$(PublishDir)StepNote.exe&quot; icacls &quot;$(PublishDir)StepNote.exe&quot; /setintegritylevel Medium &gt;nul 2&gt;&amp;1" />
+</Target>
 </Project>
 

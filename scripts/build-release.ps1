@@ -8,6 +8,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+function Set-MediumIntegrity([string]$Path) {
+    if (Test-Path -LiteralPath $Path) {
+        icacls $Path /setintegritylevel Medium | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Failed to set Medium integrity on $Path" }
+    }
+}
+
 [xml]$project = Get-Content -LiteralPath 'src\StepNote\StepNote.csproj' -Raw
 $projectVersion = [string]($project.Project.PropertyGroup.Version | Select-Object -First 1)
 if ([string]::IsNullOrWhiteSpace($projectVersion)) { throw 'StepNote.csproj has no Version property.' }
@@ -27,6 +34,9 @@ if (-not $SkipTests) {
 dotnet publish src\StepNote\StepNote.csproj -c Release -p:DebugType=None -p:DebugSymbols=false -o dist
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 if (-not (Test-Path -LiteralPath 'dist\StepNote.exe')) { throw 'Published dist\StepNote.exe is missing.' }
+# Workspace files may inherit a Low integrity label; a Low-IL process cannot write the user's Medium-IL database.
+Set-MediumIntegrity 'dist\StepNote.exe'
+Set-MediumIntegrity 'src\StepNote\bin\Release\net9.0-windows\win-x64\StepNote.exe'
 
 if (-not $SkipInstaller) {
     $candidates = @(
@@ -48,6 +58,7 @@ if (-not $SkipInstaller) {
     & $iscc 'installer\StepNote.iss' "/DAppVersion=$Version"
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
     if (-not (Test-Path -LiteralPath 'dist\StepNote-Setup.exe')) { throw 'Installer dist\StepNote-Setup.exe is missing.' }
+    Set-MediumIntegrity 'dist\StepNote-Setup.exe'
 }
 
 $artifacts = @('dist\StepNote.exe', 'dist\StepNote-Setup.exe') | Where-Object { Test-Path -LiteralPath $_ }
@@ -64,6 +75,7 @@ if ($VerifyDesktop) {
     try {
         $copy = Join-Path $tempDir 'StepNote.exe'
         Copy-Item -LiteralPath 'dist\StepNote.exe' -Destination $copy
+        Set-MediumIntegrity $copy
         & "$PSScriptRoot\verify.ps1" -Exe $copy
         if ($LASTEXITCODE -ne 0) { throw 'Desktop verification failed.' }
     }
