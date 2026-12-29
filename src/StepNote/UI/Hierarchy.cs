@@ -13,8 +13,6 @@ partial class PanelWindow
         return (start, end);
     }
     (int start, int end) DrillChildRange() => drillParent == null ? (-1, -1) : ChildRange(note.Rows.IndexOf(drillParent));
-    int NoteChildTotal() => note.Rows.Count(x => x.ChildStep);
-    int NoteChildCount() => note.Rows.Count(x => x.ChildStep && x.Done);
     int ChildCount(Part parent)
     {
         var (start, end) = ChildRange(note.Rows.IndexOf(parent));

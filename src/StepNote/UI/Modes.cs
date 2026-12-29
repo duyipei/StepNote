@@ -5,19 +5,9 @@ partial class PanelWindow
     Button stepMode = new(), paragraphMode = new();
     FrameworkElement ModeSwitch()
     {
-        var strip = Line();
-        void Option(string name, bool prose)
-        {
-            var button = Btn(name, () => SwitchMode(prose), false, prose ? "按原文编辑，保留换行" : "自动分步并显示勾选框");
-            button.Foreground = Paragraph == prose ? Ink : Muted;
-            if (Paragraph == prose) button.FontWeight = FontWeights.Bold;
-            button.Padding = Pad(7, 4); button.MinHeight = 27; button.Margin = new Thickness(0); button.FontSize = 13;
-            if (prose) paragraphMode = button; else stepMode = button;
-            strip.Children.Add(new Border { Child = button, BorderThickness = new Thickness(0, 0, 0, 2), BorderBrush = Paragraph == prose ? Accent : Brushes.Transparent, Margin = Pad(2, 0) });
-        }
-        Option("步骤", false); Option("段落", true);
-        var border = Rounded(strip, Brushes.Transparent, 0); border.Margin = Pad(3, 0); border.VerticalAlignment = VerticalAlignment.Center;
-        return border;
+        stepMode = Segment("step", "步骤", !Paragraph, () => SwitchMode(false), "自动分步并显示勾选框");
+        paragraphMode = Segment("text", "段落", Paragraph, () => SwitchMode(true), "按原文编辑，保留换行");
+        return Segments(stepMode, paragraphMode);
     }
     static string Normal(string x) => x.Replace("\r\n", "\n").Replace('\r', '\n');
     static string PlainRows(List<Part> group)
@@ -87,4 +77,3 @@ partial class PanelWindow
         Build(); Dirty(false); Flush();
     }
 }
-

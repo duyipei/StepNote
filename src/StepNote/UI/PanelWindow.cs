@@ -23,8 +23,13 @@ partial class PanelWindow : Window
         store = s; testing = test;
         Title = "StepNote · 步骤贴"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         ShowInTaskbar = true; Topmost = prefs.Pin && !test; ResizeMode = ResizeMode.CanResize;
-        FontFamily = new FontFamily("Microsoft YaHei UI"); FontSize = 14; Foreground = Ink;
-        UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        FontFamily = (FontFamily)Application.Current.FindResource("InterfaceFont");
+        FontSize = 14;
+        Foreground = Ink;
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
         var a = SystemParameters.WorkArea;
         Width = Math.Clamp(prefs.Width, 288, Math.Max(288, a.Width)); Height = Math.Clamp(prefs.Height, 216, Math.Max(216, a.Height));
         Left = prefs.X < 0 ? a.Right - Width - 22 : Math.Clamp(prefs.X, a.Left, Math.Max(a.Left, a.Right - Width));
@@ -210,11 +215,11 @@ partial class PanelWindow : Window
     void Visuals()
     {
         if (hwnd == IntPtr.Zero) return;
-        shell.Background = passing ? Brush("#2EFFFFFF") : Paper;
+        shell.Background = passing ? Tone("PassPaper") : Paper;
         paper.Background = Brushes.Transparent;
         Opacity = passing ? .68 : 1;
-        if (passing) { shell.BorderBrush = Brush("#BDB7AE"); passInfo.Visibility = Visibility.Visible; }
-        else { shell.BorderBrush = Brush("#D4CFC6"); passInfo.Visibility = Visibility.Collapsed; }
+        if (passing) { shell.BorderBrush = Accent; passInfo.Visibility = Visibility.Visible; }
+        else { shell.BorderBrush = Tone("Outline"); passInfo.Visibility = Visibility.Collapsed; }
     }
 
     void Pass()

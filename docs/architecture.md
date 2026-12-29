@@ -51,7 +51,8 @@ App ──> UI ──> Core
 ### UI
 
 - `PanelWindow.cs`：窗口组合与事件路由；其余文件以 partial 方式拆分职责。
-- `Editor.cs`：编辑、粘贴、勾选和步骤排序。
+- 界面样式集中在 `Theme.xaml`，由 `Program.cs` 加载。`Appearance.cs` 定义四套配色、阅读字体和主题菜单，启动时读取 `Prefs.Theme`。切换时更新绑定的画刷与动态字体资源，保留原编辑器和撤销历史。共享按钮和图标在 `Controls.cs`，空白页在 `Welcome.cs`。
+- `Editor.cs` 负责编辑、粘贴、勾选和步骤排序。`StepRows.cs` 根据排版后的行坐标绘制当前步骤背景和连接线。
 - `Library.cs`：保存、检索、模板和任务。
 - `DirectoryView.cs`：目录分栏、备忘录、搜索、置顶和复制。
 - `Layout.cs` / `Frame.cs` / `Details.cs`：窗口布局、缩放、贴边、极简模式和外观。

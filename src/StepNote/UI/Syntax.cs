@@ -6,7 +6,8 @@ partial class PanelWindow
 {
     sealed class Tokens : DocumentColorizingTransformer
     {
-        static readonly Brush Cmd = Brush("#FFBB86"), StringTone = Brush("#E9D893"), Number = Brush("#EFB2BF"), Comment = Brush("#ABB0B7"), Variable = Brush("#A9D9F6"), Key = Brush("#FF9588"), Symbol = Brush("#D3C5AB");
+        static readonly Brush Cmd = Brush("#EACA97"), StringTone = Brush("#C3DFB0"), Number = Brush("#F5B892"),
+            Comment = Brush("#ACA99F"), Variable = Brush("#A1D9C7"), Key = Brush("#F1AAAB"), Symbol = Brush("#D6CEBD");
         static readonly Regex lex = new("""(?<quote>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60[^\x60]*\x60)|(?<var>\$(?:\{[^}]*\}|[\w:?@#]+))|(?<num>\b(?:0x[\da-fA-F]+|\d+(?:\.\d+)?)\b)|(?<flag>(?<!\S)--?[a-zA-Z][\w-]*)|(?<word>[\p{L}_][\p{L}\p{N}_]*)|(?<op>[/#=+*;|:<>!&$(){}\[\]-])""", RegexOptions.Compiled, TimeSpan.FromMilliseconds(65));
         static readonly Regex vars = new(@"\$(?:\{[^}]*\}|[\w:?@#]+)");
         static readonly HashSet<string> words = new(("def if elif then fi else do done for while in of break continue return yield export import from as not is and or pass assert with lambda range raise try catch except finally throw async await function fn let var const class struct interface namespace using package public private protected static virtual override void bool byte int char double float long string new this self super null none true false undefined type match case switch default end begin extends implements enum echo printf local readonly set unset source sudo select count sum avg min max where when group by order limit offset asc desc inner outer join left right on insert into values update delete table create drop alter having distinct all union like exists primary key database index top cast between coalesce").Split(' '), StringComparer.OrdinalIgnoreCase);
@@ -65,7 +66,7 @@ partial class PanelWindow
     {
         var family = new FontFamily { LineSpacing = 1.48, Baseline = .98 };
         family.FamilyMaps.Add(new FontFamilyMap { Unicode = "0000-02FF", Target = "Consolas" });
-        family.FamilyMaps.Add(new FontFamilyMap { Target = "Microsoft YaHei UI" });
+        family.FamilyMaps.Add(new FontFamilyMap { Target = "Noto Sans SC, Microsoft YaHei UI" });
         return family;
     }
     static readonly FontFamily CodeFace = CodeFont();
@@ -77,7 +78,7 @@ partial class PanelWindow
             WordWrap = true,
             FontFamily = CodeFace,
             FontSize = 14,
-            Foreground = Brush("#F0EDE6"),
+            Foreground = Brush("#F2F1EB"),
             Background = Brushes.Transparent,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -90,7 +91,7 @@ partial class PanelWindow
         editor.TextArea.AllowDrop = false;
         editor.TextArea.TextView.LineTransformers.Add(new Tokens(language));
         editor.TextArea.Caret.CaretBrush = Brushes.White;
-        editor.TextArea.SelectionBrush = Brush("#685D51"); editor.TextArea.SelectionForeground = Brushes.White;
+        editor.TextArea.SelectionBrush = Brush("#5C5749"); editor.TextArea.SelectionForeground = Brushes.White;
         editor.Options.EnableHyperlinks = false; editor.Options.EnableEmailHyperlinks = false;
         editor.Options.EnableTextDragDrop = false; editor.Options.IndentationSize = 4;
 

@@ -1,6 +1,4 @@
 using System.Windows.Controls.Primitives;
-using System.Windows.Interop;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 namespace StepNote;
 partial class PanelWindow
@@ -8,42 +6,18 @@ partial class PanelWindow
     Note note;
     Part? drillParent;
     bool Drill => drillParent != null && !library && !mini && !Paragraph && !IsMemo;
-    int DrillEnd => drillParent == null ? -1 : note.Rows.IndexOf(drillParent);
     bool IsMemo => note.Type == "备忘录";
-    static readonly Brush Paper = Brush("#FFFEFC"), Rule = Brush("#E9E6DF"), Accent = Brush("#AD5324");
-    static TextBlock Glyph(string code, double size, Brush color)
-    {
-        var icon = Txt(code, size); icon.Foreground = color; icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"); return icon;
-    }
     bool changing, library;
     Border shell = new(), paper = new();
     TextBlock passInfo = new(), status = new(), counter = new();
     DockPanel countLine = new();
     ProgressBar progress = new();
+    UniformGrid milestones = new();
+    TextBlock titleHint = new();
     ScrollViewer scroll = new();
     FrameworkElement? welcome;
-    StackPanel rows = new();
+    StepRows rows = new();
     TextBox title = new();
-    static SolidColorBrush Brush(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!; b.Freeze(); return b; }
-    static readonly Brush Ink = Brush("#292722"), Charcoal = Brush("#302F2C"), Muted = Brush("#746F67"), Pale = Brush("#EFECE6");
-    static Thickness Pad(double x, double y) => new(x, y, x, y);
-    static TextBlock Txt(string text, double size = 13, bool bold = false) => new() { Text = text, FontSize = size, Foreground = Ink, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    static Button Btn(string text, Action fn, bool active = false, string hint = "")
-    {
-        var b = new Button { Content = text, Foreground = active ? Brushes.White : Ink, Background = active ? Charcoal : Brush("#00FFFFFF"), BorderThickness = new Thickness(0), Padding = Pad(8, 5), Margin = new Thickness(2), MinHeight = 28, Cursor = Cursors.Hand, FontSize = 13 };
-        if (hint != "") b.ToolTip = hint;
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8)); border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        border.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        var cp = new FrameworkElementFactory(typeof(ContentPresenter)); cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center); cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center); border.AppendChild(cp);
-        b.Template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-        b.MouseEnter += (_, _) => b.Background = active ? Brush("#484640") : Pale; b.MouseLeave += (_, _) => b.Background = active ? Charcoal : Brush("#00FFFFFF");
-        b.Click += (_, _) => fn(); return b;
-    }
-    static Button ToolIcon(string glyph, string name, Action fn, bool active = false)
-    {
-        var b = Btn(glyph, fn, active, name); b.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"); b.FontSize = 15; b.Padding = new Thickness(6); System.Windows.Automation.AutomationProperties.SetName(b, name); return b;
-    }
     static StackPanel Line(params UIElement[] controls) { var s = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var c in controls) s.Children.Add(c); return s; }
     static void Add(DockPanel p, UIElement item, Dock side) { DockPanel.SetDock(item, side); p.Children.Add(item); }
     static Border Rounded(UIElement c, Brush color, double r = 10) => new() { Child = c, Background = color, CornerRadius = new CornerRadius(r) };
@@ -52,25 +26,30 @@ partial class PanelWindow
         if (!Paragraph && !IsMemo && note.Blank && note.Rows.Count == 1) note.Rows[0].Kind = "step";
         changing = true;
         MinWidth = edge ? 0 : mini ? 254 : 288; MinHeight = edge ? 0 : mini ? 175 : 276;
-        shell = new() { BorderThickness = new Thickness(1), Margin = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(0) };
+        shell = new() { BorderThickness = new Thickness(1), Margin = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(0) };
         Content = shell;
         if (edge)
         {
-            shell.Padding = new Thickness(0); shell.CornerRadius = new CornerRadius(10);
-            var edgeBar = new Border
+            shell.CornerRadius = new CornerRadius(13);
+            var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var edgeInk = prefs.Theme == "D" ? Ink : Paper;
+            var icon = Rounded(DrawIcon(IsMemo ? "memo" : "step", OnAccent, 18), Accent, 8);
+            icon.Width = icon.Height = 28;
+            content.Children.Add(icon);
+            if (note.Total > 0)
             {
-                Background = Charcoal, CornerRadius = new CornerRadius(10), Cursor = Cursors.SizeAll,
-                Child = new StackPanel
-                {
-                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-                    Children =
-                    {
-                        Txt("✓", 13, true), Txt(note.Total == 0 ? "" : note.Count.ToString(), 14, true),
-                        Txt(note.Total == 0 ? "" : "/", 12, true), Txt(note.Total == 0 ? "" : note.Total.ToString(), 12, true)
-                    }
-                }
-            };
-            foreach (var t in ((StackPanel)edgeBar.Child).Children.OfType<TextBlock>()) { t.Foreground = Brushes.White; t.HorizontalAlignment = HorizontalAlignment.Center; }
+                var count = Txt(note.Count.ToString(), 16, true, edgeInk);
+                count.Margin = new Thickness(0, 6, 0, 2);
+                count.HorizontalAlignment = HorizontalAlignment.Center;
+                content.Children.Add(count);
+                content.Children.Add(new Border { Height = 1, Background = Body, Width = 18 });
+                var total = Txt(note.Total.ToString(), 12, true, edgeInk);
+                total.HorizontalAlignment = HorizontalAlignment.Center;
+                content.Children.Add(total);
+            }
+            var edgeBar = Rounded(content, prefs.Theme == "D" ? Paper : Ink, 12);
+            edgeBar.Cursor = Cursors.SizeAll;
+            edgeBar.ToolTip = "点击展开 · 拖动调整位置";
             edgeBar.PreviewMouseLeftButtonDown += (_, e) => { if (e.ChangedButton == MouseButton.Left) BeginEdgeDrag(e); };
             edgeBar.PreviewMouseLeftButtonUp += (_, e) => { if (edgeDragTimer != null) { EndEdgeDrag(); e.Handled = true; } };
             edgeBar.MouseMove += (_, e) => { if (edgeDragTimer != null && e.LeftButton == MouseButtonState.Released) EndEdgeDrag(); };
@@ -80,97 +59,129 @@ partial class PanelWindow
         var root = new DockPanel(); shell.Child = root;
         Header(root);
         passInfo = Txt("鼠标穿透中     Alt + " + prefs.PassKey + "  恢复操作", 13, true);
-        passInfo.TextAlignment = TextAlignment.Center; passInfo.Background = Pale; passInfo.Padding = Pad(2, 5);
+        passInfo.TextAlignment = TextAlignment.Center; passInfo.Background = Tint; passInfo.Foreground = Strong; passInfo.Padding = Pad(2, 5);
         Add(root, passInfo, Dock.Top);
         if (library) { LibraryPanel(root); ResizeFrame(); changing = false; Visuals(); return; }
-        var body = new Grid(); root.Children.Add(body);
-        root = new DockPanel(); body.Children.Add(root);
-        var foot = new DockPanel { Margin = new Thickness(10, 7, 15, 7) };
-        var footer = Surface(foot, false); Add(root, footer, Dock.Bottom);
-        if (mini)
-        {
-            Add(foot, miniBack = Btn("‹  上一步", () => MoveStep(-1)), Dock.Left);
-            Add(foot, miniNext = Btn("下一步  ›", () => MoveStep(1)), Dock.Right);
-        }
-        else
-        {
-            Add(foot, ActionButton("plus", "", IsMemo ? "新建备忘录  Ctrl+M" : "新建草稿  Ctrl+N", () => { if (IsMemo) NewMemo(); else NewNote(); }), Dock.Left);
-            Add(foot, ActionButton(Paragraph ? "memo" : "step", Paragraph ? "分段" : "加步骤", Paragraph ? "末尾新增一段" : "添加可勾选的步骤", () => { if (Paragraph) NewParagraph(); else AppendStep(); }), Dock.Left);
-            var compact = Btn("极简", Mini, true, "切换精简窗口");
-            compact.Padding = Pad(11, 5); compact.FontSize = 12; Add(foot, compact, Dock.Right);
-            if (Drill) Add(foot, ActionButton("step", "加子步骤", "在当前主步骤下添加子步骤", AppendStep), Dock.Left);
-            if (!IsMemo) Add(foot, ActionButton("star", "", note.Type == "模板" ? "从模板新建任务" : "收藏为模板", Collect, Muted), Dock.Right);
-            Add(foot, Divider(), Dock.Right);
-            Add(foot, ActionButton("pass", "", "鼠标穿透  Alt+" + prefs.PassKey, Pass), Dock.Right);
-        }
-        status = Txt(mini ? "" : note.Type + " · 本地保存", 11); status.Foreground = Muted; status.TextAlignment = TextAlignment.Center; foot.Children.Add(status);
-        if (!mini && clean) footer.Visibility = Visibility.Collapsed;
-        foot.SizeChanged += (_, _) => { if (!mini) status.Visibility = ActualWidth < 370 ? Visibility.Collapsed : Visibility.Visible; };
-        var inside = new DockPanel { Margin = mini ? new Thickness(15, 0, 10, 2) : new Thickness(17, 12, 15, 8) }; paper = Rounded(inside, Brushes.White, 12); root.Children.Add(paper);
-        if (!mini)
-        {
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 3) }; Add(inside, top, Dock.Top); Add(top, navigator = new StackPanel { VerticalAlignment = VerticalAlignment.Center }, Dock.Right);
-            if (IsMemo) Add(top, ToolIcon("\uE8AB", "备忘录目录", Library), Dock.Right);
-
-            title = new() { Text = note.Title, FontWeight = FontWeights.SemiBold, FontSize = 20, VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Foreground = Ink, Background = Brushes.Transparent, Padding = Pad(2, 3), MaxLength = 120, ToolTip = "输入标题，留空自动取首行" };
-            var titleGrid = new Grid(); titleGrid.Children.Add(title);
-            var placeholder = Txt(IsMemo ? "备忘录标题" : Paragraph ? "段落标题" : note.Blank ? "步骤标题" : note.Label, 20, true); placeholder.Margin = Pad(3, 0); placeholder.IsHitTestVisible = false; placeholder.Foreground = note.Blank || IsMemo || Paragraph ? Brush("#99948C") : Ink;
-            void Hint() => placeholder.Visibility = title.Text.Length == 0 && !title.IsFocused ? Visibility.Visible : Visibility.Hidden;
-            title.TextChanged += (_, _) => { note.Title = title.Text; Dirty(); Hint(); }; title.GotFocus += (_, _) => Hint(); title.LostFocus += (_, _) => Hint();
-            titleGrid.Children.Add(placeholder); Hint(); top.Children.Add(titleGrid);
-        }
+        Footer(root);
+        var inside = new DockPanel { Margin = mini ? new Thickness(6, 5, 6, 4) : new Thickness(11, 13, 11, 7) };
+        paper = Rounded(inside, Brushes.Transparent);
+        root.Children.Add(paper);
+        if (!mini) TitleBar(inside);
         if (Drill)
         {
-            var bar = new DockPanel { Margin = new Thickness(3, 2, 3, 8) };
-            bar.Children.Add(Rounded(Line(
-                Btn("‹  返回", () => LeaveDrill(), false, "返回主列表  Esc"),
-                Txt(drillParent!.Text.Trim() is { Length: > 0 } name ? name : "未命名步骤", 12, true)
-            ), Soft, 9));
-            Add(inside, bar, Dock.Top);
+            var bar = new DockPanel();
+            Add(bar, ActionButton("left", "返回", "返回主列表  Esc", () => LeaveDrill(), Strong), Dock.Left);
+            bar.Children.Add(Txt(drillParent!.Text.Trim() is { Length: > 0 } name ? name : "未命名步骤", 12, true, Body));
+            var crumb = Rounded(bar, Soft, 8);
+            crumb.Margin = new Thickness(9, 2, 9, 4);
+            Add(inside, crumb, Dock.Top);
         }
-        var line = countLine = new DockPanel { Margin = new Thickness(3, 5, 4, 8) }; Add(inside, line, Dock.Top);
-        counter = Txt("", 11); counter.Foreground = Muted; Add(line, counter, Dock.Right);
-        progress = new() { Minimum = 0, Height = 3, BorderThickness = new Thickness(0), Background = Pale, Foreground = Accent, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        line.Children.Add(progress);
+        countLine = new DockPanel { Margin = new Thickness(10, 3, 10, 7) };
+        Add(inside, countLine, Dock.Top);
+        counter = Txt("", 12, false, Muted);
+        Add(countLine, counter, Dock.Right);
+        progress = new()
+        {
+            Minimum = 0, Style = Look("Progress"), Margin = new Thickness(0, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        milestones = new UniformGrid { Rows = 1, Margin = new Thickness(0, 0, 12, 0) };
+        var meter = new Grid();
+        meter.Children.Add(progress);
+        meter.Children.Add(milestones);
+        countLine.Children.Add(meter);
         AddNavigation(inside);
         scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
         ThinScroll(scroll); rows = new(); scroll.Content = rows;
         var canvas = new Grid(); inside.Children.Add(canvas); canvas.Children.Add(scroll);
         welcome = null;
-        if (note.Blank && !mini && !library && !IsMemo && !Paragraph)
-        {
-            var intro = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 0) };
-            var art = Art(false); intro.Children.Add(art);
-            var h = Txt("按 Ctrl + V 粘贴文字或截图", 15, true); h.HorizontalAlignment = HorizontalAlignment.Center; h.Margin = new Thickness(0, 16, 0, 6); intro.Children.Add(h);
-            var detail = Txt("也可以直接在正文输入", 12); detail.Foreground = Muted; detail.HorizontalAlignment = HorizontalAlignment.Center; intro.Children.Add(detail);
-            intro.MouseLeftButtonDown += (_, e) => { if (!e.Handled) editors.Values.FirstOrDefault()?.Focus(); };
-            var memo = Btn("写备忘录", NewMemo, false, "Ctrl + M"); memo.Foreground = Accent; memo.HorizontalAlignment = HorizontalAlignment.Center;
-            memo.Margin = Pad(0, 7); intro.Children.Add(memo); canvas.Children.Add(intro); welcome = intro;
-            canvas.SizeChanged += (_, _) => intro.Visibility = note.Blank && note.Rows.Count == 1 && canvas.ActualHeight > 270 ? Visibility.Visible : Visibility.Collapsed;
-        }
+        if (note.Blank && !mini && !IsMemo && !Paragraph) AddWelcome(canvas);
         canvas.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == canvas || e.OriginalSource is ScrollViewer || e.OriginalSource is ScrollContentPresenter) editors.Values.LastOrDefault()?.Focus(); };
         scroll.ScrollChanged += (_, e) => { if (!mini && !changing && e.VerticalChange != 0) { note.Offset = scroll.VerticalOffset; Dirty(false); } };
         ResizeFrame();
         changing = false; Visuals();
         Render();
     }
+    void TitleBar(DockPanel inside)
+    {
+        var top = new DockPanel { Margin = new Thickness(6, 0, 9, 5) };
+        Add(inside, top, Dock.Top);
+        navigator = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) };
+        Add(top, navigator, Dock.Right);
+        title = new()
+        {
+            Text = note.Title, FontSize = 21, VerticalContentAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(0), Foreground = Ink, Background = Brushes.Transparent,
+            CaretBrush = Accent, SelectionBrush = Accent, Padding = Pad(2, 2), MaxLength = 120, ToolTip = "输入标题，留空自动取首行"
+        };
+        System.Windows.Automation.AutomationProperties.SetName(title, "标题");
+        var grid = new Grid { MinHeight = 34 };
+        grid.Children.Add(title);
+        titleHint = Txt("", 21, true);
+        foreach (var heading in new FrameworkElement[] { title, titleHint })
+        {
+            heading.SetResourceReference(FontFamilyProperty, "ReadingFont");
+            heading.SetResourceReference(FontWeightProperty, "TitleWeight");
+        }
+        titleHint.Margin = Pad(4, 0);
+        titleHint.IsHitTestVisible = false;
+        grid.Children.Add(titleHint);
+        title.TextChanged += (_, _) => { note.Title = title.Text; Dirty(); UpdateCount(); };
+        title.GotFocus += (_, _) => RefreshTitle();
+        title.LostFocus += (_, _) => RefreshTitle();
+        title.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            var first = editors.FirstOrDefault(pair => pair.Key.Kind != "code").Value;
+            if (first != null) { EditText(first); first.Focus(); }
+            e.Handled = true;
+        };
+        RefreshTitle();
+        top.Children.Add(grid);
+    }
+
+    void RefreshTitle()
+    {
+        if (mini || library) return;
+        // TextBox clips long strings. Use a trimmed label at rest, keeping the real editor
+        // hit-testable so a single click still places the caret at the intended position.
+        title.Opacity = title.IsFocused ? 1 : 0;
+        titleHint.Visibility = title.IsFocused ? Visibility.Hidden : Visibility.Visible;
+        if (title.IsFocused) return;
+        var blank = note.Blank;
+        var label = note.Label.Split('\n')[0].Trim();
+        titleHint.Text = blank ? IsMemo ? "备忘录标题" : Paragraph ? "段落标题" : "步骤标题" : label;
+        titleHint.Foreground = blank ? Muted : Ink;
+        title.ToolTip = blank ? "输入标题，留空自动取首行" : label;
+    }
+
     void UpdateCount()
     {
         if (welcome != null && (!note.Blank || note.Rows.Count != 1)) welcome.Visibility = Visibility.Collapsed;
-        countLine.Visibility = Paragraph || mini || note.Total == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RefreshTitle();
         if (Drill)
         {
             var range = DrillChildRange();
             var group = range.start >= 0 ? note.Rows.GetRange(range.start, range.end - range.start) : new List<Part>();
             note.ChildIndex = group.Count == 0 ? 0 : Math.Clamp(group.FindIndex(x => x == note.Rows.ElementAtOrDefault(note.Index)), 0, group.Count - 1);
         }
-        var total = Drill ? NoteChildTotal() : note.Total;
-        var count = Drill ? NoteChildCount() : note.Count;
-        progress.Maximum = Math.Max(1, total); progress.Value = count;
+        var total = Drill ? ChildCount(drillParent!) : note.Total;
+        var count = Drill ? DoneChildCount(drillParent!) : note.Count;
+        countLine.Visibility = Paragraph || mini || total == 0 || note.Blank ? Visibility.Collapsed : Visibility.Visible;
+        progress.Maximum = Math.Max(1, total);
+        progress.Value = count;
+        progress.Foreground = count == total ? Success : Accent;
+        counter.Foreground = count == total ? Success : Muted;
+        RefreshMilestones(total);
         counter.Text = Drill ? $"子步骤 {count}/{total}" : total == 0 ? "自由笔记" : $"已完成 {count}/{total}";
         RefreshNavigation();
     }
-    void Status(string s) { status.Text = s; status.ToolTip = s; }
+    void Status(string message)
+    {
+        status.ToolTip = message;
+        status.Text = !mini && Width < 365 && message.StartsWith(note.Type + " · ")
+            ? message[(note.Type.Length + 3)..] : message;
+    }
     void Shape(double w, double h, double x, double y)
     {
         changing = true; MinWidth = MinHeight = 0; Width = w; Height = h; Left = x; Top = y; changing = false; Build();
@@ -192,7 +203,7 @@ partial class PanelWindow
     {
         if (!edge)
         {
-            if (!mini && !library) beforeEdge = new(Left, Top, Width, Height);
+            beforeEdge = new(Left, Top, Width, Height);
             edge = true; var a = SystemParameters.WorkArea;
             Shape(53, 125, a.Right - 53, Math.Clamp(Top, a.Top, a.Bottom - 125));
         }
@@ -222,12 +233,12 @@ partial class PanelWindow
             if (!edgeDragMoved && Math.Abs(dx) < 5 && Math.Abs(dy) < 5) return;
             edgeDragMoved = true;
             var a = SystemParameters.WorkArea;
-            Left = Math.Clamp(edgeDragLeft + dx, a.Left, Math.Max(a.Left, a.Right - Width));
-            Top = Math.Clamp(edgeDragTop + dy, a.Top, Math.Max(a.Top, a.Bottom - Height));
+            var dpi = VisualTreeHelper.GetDpi(this);
+            Left = Math.Clamp(edgeDragLeft + dx / dpi.DpiScaleX, a.Left, Math.Max(a.Left, a.Right - Width));
+            Top = Math.Clamp(edgeDragTop + dy / dpi.DpiScaleY, a.Top, Math.Max(a.Top, a.Bottom - Height));
         };
         timer.Start();
     }
-    void MoveEdgeDrag(System.Windows.Point at) { }
     void EndEdgeDrag()
     {
         if (edgeDragTimer == null) return;
@@ -253,7 +264,7 @@ partial class PanelWindow
         for (int i = prev + d; i >= from && i < to; i += d) if (note.Rows[i].Step && (Drill || !note.Rows[i].ChildStep)) { NavigateTo(i); return; }
         if (d > 0)
         {
-            var last = note.Rows[to - 1];
+            var last = note.Rows.ElementAtOrDefault(to - 1);
             if (to > from && last is { Kind: "text", Text: "" } tail && note.Rows.Count > 1 && note.Rows[Math.Max(0, to - 2)].Kind == "image")
             {
                 Snapshot(); tail.Kind = "step"; if (Drill) tail.Level = 1; note.Index = to - 1; Changed(tail);
@@ -263,9 +274,3 @@ partial class PanelWindow
         else Status("已经是第一步");
     }
 }
-
-
-
-
-
-

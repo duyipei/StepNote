@@ -8,7 +8,7 @@ namespace StepNote;
 partial class PanelWindow
 {
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseEmphasisExtras().Build();
-    static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
+    static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Noto Sans SC, Microsoft YaHei UI");
     static string CodeLanguage(Part p) => p.Language.Length > 0 ? p.Language : "code";
     static void Inlines(InlineCollection target, ContainerInline? source)
     {
@@ -18,7 +18,7 @@ partial class PanelWindow
             switch (x)
             {
                 case LiteralInline l: target.Add(new Run(l.Content.ToString())); break;
-                case CodeInline c: target.Add(new Run(c.Content) { FontFamily = Mono, Background = Brush("#EDE8DF"), Foreground = Brush("#854222") }); break;
+                case CodeInline c: target.Add(new Run(c.Content) { FontFamily = Mono, Background = Tint, Foreground = Strong }); break;
                 case LineBreakInline: target.Add(new LineBreak()); break;
                 case EmphasisInline e:
                     var span = new Span();
@@ -37,23 +37,25 @@ partial class PanelWindow
     static Border CodeCard(string language, string text, UIElement content)
     {
         var col = new StackPanel();
-        var head = new DockPanel { Margin = new Thickness(12, 4, 6, 4) };
-        var lang = Txt(language.ToUpperInvariant(), 11, true); lang.Margin = Pad(6, 0); lang.Foreground = Brush("#ECE6DA");
-        var copy = ActionButton("copy", "复制", "复制代码", () => { }, Brush("#DED9D0"));
-        var group = (StackPanel)copy.Content; var label = (TextBlock)group.Children[1]; label.FontSize = 11;
-        copy.MouseEnter += (_, _) => copy.Background = Brush("#484743");
+        var head = new DockPanel { Margin = new Thickness(12, 2, 6, 2) };
+        var lang = Txt(language.ToUpperInvariant(), 11.5, true, Brush("#E9E6DE"));
+        lang.Margin = Pad(6, 0);
+        var copy = ActionButton("copy", "复制", "复制代码", () => { }, Brush("#E9E6DE"));
+        var label = (TextBlock)((StackPanel)copy.Content).Children[1];
+        label.FontSize = 11.5;
         copy.Click += (_, _) => { try { Clipboard.SetText(content is TextBox box ? box.Text : text); label.Text = "已复制"; } catch (COMException) { label.Text = "请重试"; } };
         copy.MouseLeave += (_, _) => label.Text = "复制";
         Add(head, copy, Dock.Right);
         if (content is TextBox { Tag: Button menu }) Add(head, menu, Dock.Right);
-        Add(head, DrawIcon("terminal", Brush("#F3B981"), 15), Dock.Left); head.Children.Add(lang);
-        col.Children.Add(new Border { Child = head, Background = Brush("#343431"), CornerRadius = new CornerRadius(10, 10, 0, 0) });
+        Add(head, DrawIcon("terminal", Brush("#D4C09A"), 15), Dock.Left); head.Children.Add(lang);
+        col.Children.Add(new Border { Child = head, Background = Brush("#33332F"), CornerRadius = new CornerRadius(10, 10, 0, 0) });
         col.Children.Add(new Border { Child = CodePane(language, text, content as TextBox), Padding = new Thickness(12, 10, 12, 11) });
-        var wrap = Rounded(col, Brush("#262725"), 10); wrap.Margin = Pad(0, 5); return wrap;
+        var wrap = Rounded(col, Brush("#21211F"), 10); wrap.Margin = Pad(0, 5); return wrap;
     }
     static StackPanel ReadMarkdown(string text, Part part)
     {
-        var output = new StackPanel { Margin = Pad(3, 3) };
+        var output = new StackPanel { Margin = Pad(4, 1) };
+        output.SetResourceReference(TextBlock.FontFamilyProperty, "ReadingFont");
         void RenderBlock(MdBlock block, Panel dest)
         {
             switch (block)
@@ -64,7 +66,7 @@ partial class PanelWindow
                 case QuoteBlock quote:
                     var group = new StackPanel();
                     foreach (var child in quote) RenderBlock(child, group);
-                    dest.Children.Add(new Border { Child = group, BorderBrush = Accent, BorderThickness = new Thickness(2, 0, 0, 0), Padding = Pad(10, 1), Margin = Pad(0, 3) }); break;
+                    dest.Children.Add(new Border { Child = group, Background = Chrome, BorderBrush = Accent, BorderThickness = new Thickness(2, 0, 0, 0), Padding = Pad(10, 1), Margin = Pad(0, 3) }); break;
                 case ListBlock list:
                     int idx = int.TryParse(list.OrderedStart, out var start) ? start : 1;
                     foreach (var child in list)
@@ -76,7 +78,15 @@ partial class PanelWindow
                 case ContainerBlock container: foreach (var child in container) RenderBlock(child, dest); break;
                 case ThematicBreakBlock: dest.Children.Add(new Border { Height = 1, Background = Rule, Margin = Pad(0, 6) }); break;
                 case LeafBlock leaf:
-                    var t = new TextBlock { FontSize = block is HeadingBlock h ? Math.Max(15, 21 - h.Level) : part.Step ? 16 : 14, LineHeight = 24, TextWrapping = TextWrapping.Wrap, Foreground = Ink, FontWeight = part.Step || part.Kind == "head" || block is HeadingBlock ? FontWeights.SemiBold : FontWeights.Normal, Margin = Pad(0, 2) };
+                    bool heading = part.Kind == "head" || block is HeadingBlock;
+                    var t = new TextBlock
+                    {
+                        FontSize = block is HeadingBlock h ? Math.Max(15, 21 - h.Level) : part.Step && !part.ChildStep && !part.Done ? 16 : part.Step ? 15 : 14,
+                        LineHeight = heading ? 28 : 23, TextWrapping = TextWrapping.Wrap,
+                        Foreground = part.Step || heading ? Ink : Body,
+                        FontWeight = (part.Step && !part.ChildStep && !part.Done || heading) ? FontWeights.Medium : FontWeights.Normal,
+                        Margin = Pad(0, 2)
+                    };
                     if (leaf.Inline != null) Inlines(t.Inlines, leaf.Inline); else t.Text = leaf.Lines.ToString();
                     if (part.Step && part.Done) { t.TextDecorations = TextDecorations.Strikethrough; t.Foreground = Muted; }
                     dest.Children.Add(t); break;
@@ -126,4 +136,3 @@ partial class PanelWindow
         box.Visibility = Visibility.Visible;
     }
 }
-

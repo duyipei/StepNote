@@ -6,16 +6,18 @@ partial class PanelWindow
     public async System.Threading.Tasks.Task Verify(string dir)
     {
         var log = new List<string>();
-        void Capture(string name)
+        void Capture(string name, FrameworkElement? target = null)
         {
-            UpdateLayout();
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var shot = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-            shot.Render(this); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(shot));
+            target ??= this;
+            target.UpdateLayout();
+            var dpi = VisualTreeHelper.GetDpi(target);
+            var shot = new RenderTargetBitmap((int)Math.Ceiling(target.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(target.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            shot.Render(target); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(shot));
             using var stream = File.Create(name + ".png"); encoder.Save(stream);
         }
         Capture("blank");
         void Check(bool ok, string msg) { if (!ok) throw new Exception(msg); log.Add("PASS " + msg); }
+        Check(prefs.Theme == "A" && Appearance.FromId(null).Id == "A" && Appearance.FromId("unknown").Id == "A", "Default and unknown themes use graphite");
         Check(keys!.ShowRegistered && keys.PassRegistered, "Windows hotkey registration (test combinations)");
         foreach (char key in "QW")
         {
@@ -143,7 +145,11 @@ partial class PanelWindow
         job.Rows[0].Done = true; Flush(); Start(t); Check(job.Count == 1 && note.Count == 0 && t.Count == 0, "Independent template runs");
         note.Index = 0;
         Mini(); MoveStep(1); Check(note.Count == 0 && note.Index == 3, $"Reading independent of completion [cnt={note.Count} idx={note.Index} total={note.Total} mini={mini}]");
-        DockEdge(); Check(edge, "Docked edge state"); DockEdge(); Check(!edge, "Expand from docked edge"); Mini(); Library(); Library(); Check(!edge && !mini && !library, "Window states");
+        var miniSize = new Size(Width, Height);
+        DockEdge(); Check(edge, "Docked edge state"); Capture("edge");
+        DockEdge(); Check(!edge, "Expand from docked edge");
+        Check(miniSize == new Size(Width, Height), "Edge docking restores mini size");
+        Mini(); Library(); Library(); Check(!edge && !mini && !library, "Window states");
         Reorder(note.Rows[0], note.Rows[3]); Check(note.Rows[0].Text.StartsWith("2."), "Reorder"); Undo();
         Flush();
         using (var reopened = new Store(dir))
@@ -166,8 +172,25 @@ partial class PanelWindow
         using (var db = new Store(dir)) Check(db.Notes.Single(x => x.Id == memo.Id).Pinned, "Memo pin persistence");
         NewMemo(); note.Title = "打印机型号"; note.Rows[0].Text = "更换硒鼓前确认耗材规格"; Flush();
         NewMemo(); note.Title = "下次整理报表"; note.Rows[0].Text = "保留一份没有筛选的原始文件"; Flush();
-        Library(); Capture("memos"); query = "硒鼓"; Build(); Capture("search"); Shape(288, 300, Left, Top); Capture("tiny"); Shape(386, 514, Left, Top); query = ""; memoTab = false; Build(); Capture("steps"); Library();
+        Library(); Capture("memos"); query = "硒鼓"; Build(); Capture("search");
+        Shape(288, 300, Left, Top); Capture("tiny");
+        var searchField = FindTextBox(shell);
+        Check(searchField?.Text == "硒鼓", "Narrow directory keeps the search field and query");
+        KeyPress(searchField!, Key.Enter);
+        Check(!library && note.Title == "打印机型号", "Enter opens the first matching memo");
+        Library(); Shape(386, 514, Left, Top); query = ""; memoTab = false; Build(); Capture("steps"); Library();
+        TextBox? FindTextBox(DependencyObject element)
+        {
+            if (element is TextBox tb) return tb;
+            foreach (var kid in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>())
+                if (FindTextBox(kid) is TextBox found) return found;
+            return null;
+        }
         NewNote(); UpdateLayout(); Check(note.Total == 1 && navigator.IsVisible, "Blank step checkbox");
+        title.Focus();
+        Check(title.Opacity == 1 && titleHint.Visibility == Visibility.Hidden, "Title edit shows the source");
+        KeyPress(title, Key.Enter);
+        Check(editors[note.Rows[0]].IsKeyboardFocused && titleHint.Visibility == Visibility.Visible, "Title Enter returns to the first row");
         HandlePaste(title, () => new DataObject(DataFormats.UnicodeText, "打开文件\n导出图片\n核对结果"));
         Check(note.Title == "" && navigator.Visibility == Visibility.Visible, "Multiline title paste redirected to steps");
         Check(note.Total == 3 && forwardStep.IsEnabled, "Unnumbered lines conversion");
@@ -207,8 +230,18 @@ partial class PanelWindow
         Check(note.Total == 3 && note.SubTotal == 4 && note.Rows[1].ChildStep && navigator.IsVisible && position.Text == "1 / 3", "Nested rows appear inline and count main steps");
         Check(rows.Children.OfType<DockPanel>().Count(x => x.Tag is Part p && p.ChildStep && x.Margin.Left >= 20) == 4, "Child rows are indented in main view");
         var drillParent = note.Rows[0];
+        var inlineChild = ((DockPanel)rows.Children[1]).Children.OfType<CheckBox>().Single();
+        inlineChild.IsChecked = true;
+        Check(childBadges[drillParent].Text == "1/2" && note.Count == 0, "Live child badge leaves main progress alone");
+        Capture("nested");
+        inlineChild.IsChecked = false;
         EnterDrill(drillParent); UpdateLayout();
         Check(Drill && rows.Children.OfType<DockPanel>().All(x => x.Tag is Part q && q.ChildStep) && rows.Children.OfType<DockPanel>().Count() == 2 && position.Text == "1 / 2", "Double-click drill page shows only children");
+        Check(progress.Maximum == 2 && counter.Text == "子步骤 0/2", "Drill progress limited to the selected group");
+        var childToggle = ((DockPanel)rows.Children[0]).Children.OfType<CheckBox>().Single();
+        childToggle.IsChecked = true;
+        Check(progress.Value == 1 && counter.Text == "子步骤 1/2", "Drill check updates progress");
+        Capture("children");
         var child = note.Rows[1]; child.Done = true; editors[child].Focus(); KeyPress(editors[child], Key.Enter);
         Check(note.Rows[2].ChildStep && drillParent == note.Rows[0] && rows.Children.OfType<DockPanel>().Count() == 3, $"Enter adds next child step [{note.Rows.Count}:{string.Join("|", note.Rows.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text))}]");
         AppendStep(); Check(note.Rows[4].ChildStep && note.Rows[4].Text == "" && note.Rows[5].Level == 0, $"Add child step stays inside parent [{note.Rows.Count}:{string.Join("|", note.Rows.Select(x => x.Kind + ":" + x.Step + ":" + x.ChildStep + ":" + x.Text))}]");
@@ -304,25 +337,71 @@ partial class PanelWindow
         note = new Note { Title = "脚本速查", Rows = Import.Auto("1. 检查文件\n~~~bash\n# 查看最近的记录\nLOG=\u0022report.log\u0022\ntail -n 10 \u0022$LOG\u0022\n~~~\n2. 生成报表\n" + source) };
         note.Rows[0].Done = true; note.Index = 2; Shape(420, 570, Left, Top); Capture("syntax"); Shape(386, 514, Left, Top);
 
-        File.WriteAllLines("verify.log", log);
         note = new Note { Title = "月度报表导出", Type = "任务", Rows = Import.Parse("1. 打开销售明细表\n确认工作表中的日期与金额列。\n2. 筛选本月数据\n在日期列的筛选菜单中选择本月。\n3. 核对导出范围\n检查首尾日期和总行数。\n4. 保存为新工作簿") };
         note.Rows[0].Done = true; note.Index = 2; Build(); Capture("normal");
+        var picker = ThemeMenu(title);
+        picker.IsOpen = true;
+        Capture("themes", picker);
+        Check(picker.Items.Count == 4 && ((MenuItem)picker.Items[0]).IsChecked, "Four themes with A selected");
+        picker.IsOpen = false;
+        var activeEditor = editors[note.Rows[2]];
+        activeEditor.CaretIndex = 3;
+        foreach (var theme in Appearance.All.Skip(1).Append(Appearance.All[0]))
+        {
+            var item = picker.Items.OfType<MenuItem>().Single(x => (string)x.Tag == theme.Id);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+            Capture("theme-" + theme.Id);
+            Check(((SolidColorBrush)shell.Background).Color == (Color)ColorConverter.ConvertFromString(theme.Paper)
+                && ((SolidColorBrush)progress.Foreground).Color == (Color)ColorConverter.ConvertFromString(theme.Accent)
+                && titleHint.FontFamily.Source == theme.Face.Source && titleHint.FontWeight == theme.TitleWeight
+                && activeEditor.FontFamily.Source == theme.Face.Source, $"Theme {theme.Id} updates colors and fonts");
+            Check(activeEditor == editors[note.Rows[2]] && activeEditor.CaretIndex == 3 && note.Index == 2 && note.Count == 1,
+                $"Theme {theme.Id} preserves editor, caret and progress");
+            using var persisted = new Store(dir);
+            Check(persisted.P.Theme == theme.Id, $"Theme {theme.Id} persists across reopen");
+        }
+        Check(milestones.Children.Count == 4, "One progress segment per main step");
+        ((Button)milestones.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(note.Index == 6 && note.Count == 1 && position.Text == "4 / 4", "Progress segment jumps without checking");
+        ((Button)milestones.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         SwitchMode(true); Capture("paragraph"); SwitchMode(false);
         Mini(); Shape(270, 190, Left, Top); Capture("small");
+        Mini();
+        note = new Note
+        {
+            Title = "产品发布前的最后检查与回归测试清单",
+            Type = "任务",
+            Rows = Enumerable.Range(1, 16).Select(i => new Part($"{i}. 核对所有修改并确认验收记录已更新", "step") { Done = i % 4 == 0 }).ToList()
+        };
+        Shape(288, 276, Left, Top);
+        Capture("narrow");
+        Check(titleHint.Text == note.Title && titleHint.TextTrimming == TextTrimming.CharacterEllipsis && (string)title.ToolTip == note.Title, "Narrow title retains full text");
+        Check(milestones.Children.Count == 0 && progress.Opacity == 1 && progress.Value == 4, "Continuous progress for long checklists");
+        Shape(371, 658, Left, Top);
+        Capture("tall");
+        var popup = Popup(title);
+        Item(popup, "新建步骤    Ctrl + N", NewNote);
+        popup.Items.Add(new Separator());
+        Item(popup, "删除本段", () => { });
+        popup.IsOpen = true;
+        Capture("menu", popup);
+        Check(popup.ActualHeight > 45 && popup.ActualWidth > 100, "Menu template measures commands");
+        popup.IsOpen = false;
+        SelectTheme(Appearance.FromId("D"));
+        Shape(386, 514, Left, Top);
+        Library();
+        Capture("dark-directory");
+        Library();
+        Mini(); Capture("dark-mini"); Mini();
+        NewNote(); Capture("dark-blank");
+        var editing = editors[note.Rows[0]];
+        editing.SelectedText = "测试";
+        Check(editing.CanUndo, "Typing adds an undo record");
+        SelectTheme(Appearance.FromId("C"));
+        editing.Undo();
+        Check(editing.Text == "" && note.Blank, "Changing reading font preserves undo history");
+        SelectTheme(Appearance.FromId("A"));
+        Check(prefs.Theme == "A" && !library && !mini, "Reset theme on rebuilt surfaces");
+        File.WriteAllLines("verify.log", log);
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

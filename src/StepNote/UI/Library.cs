@@ -6,7 +6,7 @@ partial class PanelWindow
     {
         if (content) undoImage = false;
         if (!loaded || closing) return;
-        if (content) { if (welcome != null) welcome.Visibility = Visibility.Collapsed; note.Changed = DateTime.Now; Status("正在保存…"); }
+        if (content) { if (welcome != null) welcome.Visibility = Visibility.Collapsed; note.Changed = DateTime.Now; if (!mini) Status("正在保存…"); }
         dirty = true; timer.Stop(); timer.Start();
     }
     bool Flush()

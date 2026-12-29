@@ -6,19 +6,12 @@ partial class PanelWindow
 {
     static void ThinScroll(ScrollViewer viewer)
     {
-        var style = new Style(typeof(ScrollBar));
-        style.Setters.Add(new Setter(WidthProperty, 9d));
-        style.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
-        viewer.Resources[typeof(ScrollBar)] = style;
-        viewer.ApplyTemplate();
-        if (viewer.Template.FindName("PART_VerticalScrollBar", viewer) is ScrollBar bar)
-        {
-            bar.MinWidth = 0; bar.Width = 8; bar.Background = Brushes.Transparent;
-        }
+        viewer.Resources[typeof(ScrollBar)] = Look("SlimBar");
     }
     void Sizes()
     {
-        var m = new ContextMenu { PlacementTarget = shell, Placement = PlacementMode.MousePoint };
+        var m = Popup(shell);
+        m.Placement = PlacementMode.MousePoint;
         void Preset(string label, double w, double h)
         {
             Item(m, label + $"     {w} × {h}", () =>
@@ -58,7 +51,7 @@ partial class PanelWindow
                 {
                     var grip = new FrameworkElementFactory(typeof(Path));
                     grip.SetValue(Path.DataProperty, Geometry.Parse("M 3,13 L 13,3 M 8,13 L 13,8"));
-                    grip.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Brush("#A39C91")); grip.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.5);
+                    grip.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Outline"); grip.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.5);
                     panel.AppendChild(grip);
                     thumb.ToolTip = "拖动四边或四角调整大小";
                 }
@@ -82,27 +75,7 @@ partial class PanelWindow
                 host.Children.Add(thumb);
             }
     }
-    static void CheckStyle(CheckBox cb)
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1.3));
-        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        var check = new FrameworkElementFactory(typeof(Path)); check.SetValue(Path.DataProperty, Geometry.Parse("M 0,4 L 3.4,7.4 L 10,0"));
-        check.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Brushes.White); check.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.8);
-        check.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center); check.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        check.SetBinding(OpacityProperty, new System.Windows.Data.Binding("IsChecked") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent, Converter = new TickOpacity() });
-        border.AppendChild(check);
-        cb.Template = new ControlTemplate(typeof(CheckBox)) { VisualTree = border }; cb.Width = cb.Height = 17; cb.Cursor = Cursors.Hand;
-        void Update() { cb.Background = cb.IsChecked == true ? Accent : Brushes.Transparent; cb.BorderBrush = cb.IsChecked == true ? Accent : Brush("#B9B3AA"); }
-        cb.Checked += (_, _) => Update(); cb.Unchecked += (_, _) => Update(); Update();
-    }
-    class TickOpacity : System.Windows.Data.IValueConverter
-    {
-        public object Convert(object v, Type t, object p, System.Globalization.CultureInfo c) => v is true ? 1d : 0d;
-        public object ConvertBack(object v, Type t, object p, System.Globalization.CultureInfo c) => throw new NotSupportedException();
-    }
+    static void CheckStyle(CheckBox cb) => cb.Style = Look("TaskCheck");
     void CheckResize(Action<bool, string> check)
     {
         var w = Width; var h = Height; var l = Left; var t = Top;
@@ -117,8 +90,3 @@ partial class PanelWindow
         }
     }
 }
-
-
-
-
-

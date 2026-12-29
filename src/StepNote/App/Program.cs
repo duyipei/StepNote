@@ -32,7 +32,14 @@ static class Program
         {
             SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
             var app = new Application();
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/StepNote;component/UI/Theme.xaml", UriKind.Relative)
+            });
             using var store = new Store(dir);
+            var appearance = Appearance.FromId(store.P.Theme);
+            store.P.Theme = appearance.Id;
+            appearance.Apply();
             var window = new PanelWindow(store, test);
             if (!test && args.Contains("--tray"))
             {

@@ -11,54 +11,68 @@ partial class PanelWindow
         else foreach (var x in copy.Rows) { if (x.Step) x.Kind = "text"; x.Original = null; }
         Open(copy); Flush();
     }
-    static UIElement Art(bool memo)
-    {
-        var canvas = new Canvas { Width = 92, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
-        void Sheet(double x, double y, double angle, Brush fill, bool front)
-        {
-            var page = new Border { Width = 48, Height = 60, Background = fill, BorderBrush = Brush("#BCB4A6"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(angle) };
-            Canvas.SetLeft(page, x); Canvas.SetTop(page, y); canvas.Children.Add(page);
-            if (!front) return;
-            var lines = new StackPanel { Margin = new Thickness(8, 9, 6, 3) }; page.Child = lines;
-            lines.Children.Add(new Border { Background = Accent, Height = 3, Width = 14, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 7) });
-            for (int j = 0; j < 3; j++)
-            {
-                var row = Line(); row.Margin = new Thickness(0, 0, 0, 5);
-                if (!memo) row.Children.Add(new Border { Width = 6, Height = 6, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(1), BorderBrush = Muted, Margin = new Thickness(0, 0, 4, 0) });
-                row.Children.Add(new Border { Height = 1.3, Width = (memo ? 28 : 19) - (j == 2 ? 7 : 0), Background = Brush("#969087"), Margin = Pad(0, 2.5) });
-                lines.Children.Add(row);
-            }
-        }
-        Sheet(13, 6, -14, Brush("#EDE7DD"), false); Sheet(28, 5, 8, Brush("#FFFDF9"), true);
-        var pen = Glyph("\uE70F", 22, Accent); Canvas.SetLeft(pen, 64); Canvas.SetTop(pen, 43); canvas.Children.Add(pen);
-        return canvas;
-    }
     void LibraryPanel(DockPanel root)
     {
-        var main = new DockPanel { Margin = new Thickness(18, 13, 18, 12) };
+        var main = new DockPanel { Margin = new Thickness(14, 15, 14, 12) };
         root.Children.Add(main);
-        var tabs = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var tabs = new DockPanel { Margin = new Thickness(4, 0, 4, 13), LastChildFill = false };
         Add(main, tabs, Dock.Top);
-        var add = Btn("＋ 新建", () => { if (memoTab) NewMemo(); else NewNote(); }, true);
-        add.Padding = Pad(11, 6); add.Margin = Pad(0, 4); Add(tabs, add, Dock.Right);
-        void Tab(bool memo)
+        var add = ActionButton("plus", "新建", memoTab ? "新建备忘录  Ctrl+M" : "新建步骤  Ctrl+N",
+            () => { if (memoTab) NewMemo(); else NewNote(); }, primary: true);
+        Add(tabs, add, Dock.Right);
+        void SelectTab(bool memo)
         {
-            bool on = memo == memoTab;
-            var btn = Btn(memo ? "备忘录" : "步骤", () => { memoTab = memo; query = ""; Build(); });
-            btn.FontSize = 18; btn.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; btn.Foreground = on ? Ink : Muted;
-            btn.Margin = new Thickness(0); btn.Padding = Pad(1, 6);
-            var border = new Border { Child = btn, BorderBrush = on ? Accent : Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2), Margin = new Thickness(0, 0, 18, 0) };
-            Add(tabs, border, Dock.Left);
+            if (memoTab == memo) return;
+            memoTab = memo;
+            query = "";
+            Build();
         }
-        tabs.LastChildFill = false; Tab(false); Tab(true);
-        var search = new DockPanel { Margin = Pad(11, 7) };
-        var lens = Glyph("\uE721", 14, Muted); lens.Margin = new Thickness(0, 0, 8, 0); Add(search, lens, Dock.Left);
-        var field = new TextBox { Text = query, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0), Foreground = Ink, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center };
-        var prompt = Txt(memoTab ? "搜索备忘录" : "搜索步骤和模板"); prompt.Foreground = Muted; prompt.IsHitTestVisible = false;
-        var grid = new Grid(); grid.Children.Add(field); grid.Children.Add(prompt); search.Children.Add(grid);
-        var bar = Rounded(search, Brush("#F0EEE9"), 9); bar.Margin = new Thickness(0, 0, 0, 8); Add(main, bar, Dock.Top);
+        var steps = Segment("step", "步骤", !memoTab, () => SelectTab(false), "步骤和模板");
+        var memos = Segment("memo", "备忘录", memoTab, () => SelectTab(true), "备忘录");
+        Add(tabs, Segments(steps, memos), Dock.Left);
+        var search = new DockPanel { Margin = new Thickness(10, 2, 4, 2), MinHeight = 30 };
+        Add(search, DrawIcon("search", Muted, 17), Dock.Left);
+        var field = new TextBox
+        {
+            Text = query, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = Pad(6, 0),
+            Foreground = Ink, CaretBrush = Accent, SelectionBrush = Accent, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        var reset = ActionButton("close", "", "清空搜索", () => { field.Clear(); field.Focus(); });
+        Add(search, reset, Dock.Right);
+        var prompt = Txt(memoTab ? "搜索备忘录" : "搜索步骤和模板", 13, false, Muted);
+        prompt.Margin = Pad(8, 0);
+        prompt.IsHitTestVisible = false;
+        System.Windows.Automation.AutomationProperties.SetName(field, prompt.Text);
+        var grid = new Grid();
+        grid.Children.Add(field);
+        grid.Children.Add(prompt);
+        search.Children.Add(grid);
+        var bar = Rounded(search, Chrome, 9);
+        bar.BorderThickness = new Thickness(1);
+        bar.BorderBrush = Rule;
+        bar.Margin = new Thickness(4, 0, 4, 8);
+        field.IsKeyboardFocusedChanged += (_, _) =>
+        {
+            bar.BorderBrush = field.IsKeyboardFocused ? Accent : Rule;
+            bar.Background = field.IsKeyboardFocused ? Paper : Chrome;
+        };
+        Add(main, bar, Dock.Top);
+        Note? firstResult = null;
+        field.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || firstResult == null) return;
+            e.Handled = true;
+            Open(firstResult);
+        };
+        main.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control) return;
+            field.Focus();
+            field.SelectAll();
+            e.Handled = true;
+        };
         var marked = new HashSet<Note>();
-        var clear = Btn("删除选中", () => Clear(marked)); clear.Foreground = Accent; Add(main, clear, Dock.Bottom);
+        var clear = Btn("删除选中", () => Clear(marked)); clear.Foreground = Tone("Danger"); Add(main, clear, Dock.Bottom);
         var list = new StackPanel(); var view = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         ThinScroll(view); var surface = new Grid(); surface.Children.Add(view); main.Children.Add(surface);
         var empty = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }; surface.Children.Add(empty);
@@ -71,7 +85,9 @@ partial class PanelWindow
         void Fill()
         {
             fit = () => { };
+            reset.Visibility = field.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             query = field.Text; prompt.Visibility = query == "" ? Visibility.Visible : Visibility.Hidden;
+            firstResult = null;
             list.Children.Clear(); marked.Clear(); Selection(); view.ScrollToHome();
             var items = store.Notes.Where(n => !n.Blank && (n.Type == "备忘录") == memoTab && (n.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || n.Rows.Any(p => p.Kind != "image" && p.Text.Contains(query, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(n => n.Changed).ToList();
             empty.Children.Clear();
@@ -83,48 +99,119 @@ partial class PanelWindow
                 var sub = Txt(query != "" ? "试试其他关键词" : memoTab ? "随手记下文字、截图和待办" : "粘贴操作说明，保存常用流程", 12); sub.HorizontalAlignment = HorizontalAlignment.Center; sub.Foreground = Muted; empty.Children.Add(sub);
                 var start = Btn(query != "" ? "清空搜索" : memoTab ? "写第一条备忘录  →" : "新建步骤  →", () => { if (query != "") field.Clear(); else if (memoTab) NewMemo(); else NewNote(); });
                 start.Margin = new Thickness(0, 12, 0, 0); start.Foreground = Accent; start.HorizontalAlignment = HorizontalAlignment.Center; empty.Children.Add(start);
-                void Fit() { art.Visibility = surface.ActualHeight < 192 ? Visibility.Collapsed : Visibility.Visible; sub.Visibility = surface.ActualHeight < 120 ? Visibility.Collapsed : Visibility.Visible; start.Visibility = surface.ActualHeight < 98 ? Visibility.Collapsed : Visibility.Visible; }
+                void Fit() { art.Visibility = surface.ActualHeight < 211 ? Visibility.Collapsed : Visibility.Visible; sub.Visibility = surface.ActualHeight < 120 ? Visibility.Collapsed : Visibility.Visible; start.Visibility = surface.ActualHeight < 98 ? Visibility.Collapsed : Visibility.Visible; }
                 fit = Fit; Fit(); return;
             }
             foreach (var cat in memoTab ? new[] { "置顶", "最近编辑" } : new[] { "进行中", "收藏模板", "历史草稿", "执行记录" })
             {
                 var group = items.Where(x => (memoTab ? (x.Pinned ? "置顶" : "最近编辑") : x.Type == "模板" ? "收藏模板" : x.Type == "草稿" ? "历史草稿" : x.Complete ? "执行记录" : "进行中") == cat).ToList();
                 if (group.Count == 0) continue;
-                var heading = Txt(cat + "   " + group.Count, 12, true); heading.Margin = new Thickness(1, 12, 0, 3); heading.Foreground = Muted; list.Children.Add(heading);
+                var heading = Line(Txt(cat, 12, true, Muted));
+                var total = Txt(group.Count.ToString(), 11, true, Muted);
+                total.Margin = Pad(6, 1);
+                var count = Rounded(total, Soft, 6);
+                count.Margin = new Thickness(6, 0, 0, 0);
+                heading.Children.Add(count);
+                heading.Margin = new Thickness(6, 11, 0, 4);
+                list.Children.Add(heading);
                 foreach (var x in group)
                 {
-                    var row = new DockPanel { Margin = new Thickness(0, 10, 0, 10) };
-                    var outer = new Border { Child = row, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Rule, Background = Brushes.Transparent };
-                    outer.MouseEnter += (_, _) => outer.Background = Pale; outer.MouseLeave += (_, _) => outer.Background = Brushes.Transparent;
+                    firstResult ??= x;
+                    var row = new DockPanel { Margin = new Thickness(7, 9, 4, 9) };
+                    var outer = Rounded(row, Brushes.Transparent, 9);
+                    outer.MouseEnter += (_, _) => outer.Background = Chrome;
+                    outer.MouseLeave += (_, _) => outer.Background = Brushes.Transparent;
                     list.Children.Add(outer);
                     if (x.Type == "草稿")
                     {
                         var check = new CheckBox { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 10, 0), ToolTip = "选择草稿" }; CheckStyle(check);
                         check.Click += (_, _) => { if (check.IsChecked == true) marked.Add(x); else marked.Remove(x); Selection(); }; Add(row, check, Dock.Left);
                     }
-                    var more = ToolIcon("\uE712", "更多操作", () =>
+                    var more = ActionButton("more", "", "更多操作", () =>
                     {
-                        var menu = new ContextMenu { PlacementTarget = row };
+                        var menu = Popup(row);
                         Item(menu, "打开", () => Open(x));
                         if (memoTab) Item(menu, x.Pinned ? "取消置顶" : "置顶备忘录", () => { x.Pinned = !x.Pinned; store.Save(x); Fill(); });
                         Item(menu, memoTab ? "复制为步骤草稿" : "复制为备忘录", () => { Open(x); if (note == x) DuplicateAs(); });
                         menu.Items.Add(new Separator()); Item(menu, "删除", () => Clear(new[] { x })); menu.IsOpen = true;
                     });
-                    more.Foreground = Muted; Add(row, more, Dock.Right);
-                    if (x.Type == "模板") Add(row, Btn("开始", () => Start(x)), Dock.Right);
-                    var thumb = Rounded(DrawIcon(memoTab ? "memo" : "step", x.Pinned ? Accent : Muted, 17), x.Pinned ? Brush("#F8EADC") : Soft, 8);
-                    thumb.Height = thumb.Width = 31; thumb.Margin = new Thickness(0, 0, 10, 0); Add(row, thumb, Dock.Left);
-                    var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, Background = Brushes.Transparent };
-                    var name = Txt(x.Label.Split('\n')[0].Trim(), 14, true); name.Margin = new Thickness(0, 0, 0, 4); label.Children.Add(name);
-                    var preview = x.Rows.FirstOrDefault(r => r.Text.Trim() != "" && r.Kind != "image")?.Text.Replace("\r", "").Replace("\n", " ") ?? "图片";
+                    Add(row, more, Dock.Right);
+                    if (x.Type == "模板")
+                    {
+                        var start = Btn("开始", () => Start(x));
+                        start.Foreground = Strong;
+                        start.Background = Tint;
+                        start.FontSize = 12;
+                        Add(row, start, Dock.Right);
+                    }
+                    if (x.Type != "草稿")
+                    {
+                        var thumb = NoteIcon(x);
+                        thumb.Margin = new Thickness(0, 0, 11, 0);
+                        thumb.Cursor = Cursors.Hand;
+                        thumb.MouseLeftButtonUp += (_, _) => Open(x);
+                        Add(row, thumb, Dock.Left);
+                    }
+                    var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    var name = SearchText(x.Label.Split('\n')[0].Trim(), query, true);
+                    name.Margin = new Thickness(0, 0, 0, 3);
+                    label.Children.Add(name);
                     var when = x.Changed.ToString(x.Changed.Date == DateTime.Today ? "HH:mm" : "MM/dd");
-                    var sub = Txt(when + "   " + (memoTab ? preview : x.Type == "模板" ? x.Total + " 步" : x.Total == 0 ? "图文笔记" : $"{x.Count} / {x.Total} 步"), 12); sub.Foreground = Muted; label.Children.Add(sub);
-                    label.MouseLeftButtonUp += (_, _) => Open(x); row.Children.Add(label);
+                    var excerpt = x.Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim() != "" &&
+                        r.Text.Contains(query, StringComparison.OrdinalIgnoreCase));
+                    string detail = x.Type == "模板" ? x.Total + " 步" : x.Total == 0 ? "图文笔记" : $"{x.Count} / {x.Total} 步";
+                    if (memoTab || query.Length > 0 && excerpt != null)
+                    {
+                        detail = (excerpt ?? x.Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim() != ""))?.Text ?? "图片";
+                        int offset = detail.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+                        if (offset > 6) detail = "…" + detail[(offset - 5)..];
+                        detail = detail.Replace("\r", "").Replace('\n', ' ');
+                    }
+                    var meta = new DockPanel();
+                    var time = Txt(when, 12, false, Muted);
+                    time.Margin = new Thickness(0, 0, 10, 0);
+                    Add(meta, time, Dock.Left);
+                    meta.Children.Add(SearchText(detail, query, false));
+                    label.Children.Add(meta);
+                    var open = Btn("", () => Open(x));
+                    open.Content = label;
+                    open.Template = (ControlTemplate)Application.Current.FindResource("ListEntry");
+                    System.Windows.Automation.AutomationProperties.SetName(open, x.Label);
+                    row.Children.Add(open);
                 }
             }
         }
         field.TextChanged += (_, _) => Fill(); Fill();
     }
+
+    static TextBlock SearchText(string text, string term, bool title)
+    {
+        var label = Txt(text, title ? 14 : 12, title, title ? Ink : Muted);
+        label.SetResourceReference(FontFamilyProperty, "ReadingFont");
+        int match = term.Length == 0 ? -1 : text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        if (match < 0) return label;
+        label.Inlines.Clear();
+        label.Inlines.Add(text[..match]);
+        label.Inlines.Add(new System.Windows.Documents.Run(text.Substring(match, term.Length))
+        {
+            Background = Tint, Foreground = Strong, FontWeight = FontWeights.Medium
+        });
+        label.Inlines.Add(text[(match + term.Length)..]);
+        return label;
+    }
+
+    static Border NoteIcon(Note item)
+    {
+        var (key, color, fill) = item.Type switch
+        {
+            "模板" => ("star", Accent, Tint),
+            "备忘录" when item.Pinned => ("pin", Accent, Tint),
+            "备忘录" => ("memo", Body, Soft),
+            _ when item.Complete => ("saved", Success, Tint),
+            _ => ("step", Accent, Tint)
+        };
+        var frame = Rounded(DrawIcon(key, color, 19), fill, 10);
+        frame.Width = frame.Height = 34;
+        return frame;
+    }
 }
-
-

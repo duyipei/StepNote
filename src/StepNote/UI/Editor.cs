@@ -3,6 +3,7 @@ namespace StepNote;
 partial class PanelWindow
 {
     readonly Dictionary<Part, TextBox> editors = new();
+    readonly Dictionary<Part, TextBlock> childBadges = new();
     readonly Dictionary<TextBox, Action<IDataObject>> pasteHandlers = new();
     readonly Stack<List<Part>> undo = new();
     bool undoImage;
@@ -63,7 +64,7 @@ partial class PanelWindow
         if (!Paragraph && !IsMemo) Import.GroupCommands(note.Rows, note);
         ScanParagraphs();
         var offset = note.Offset;
-        rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear();
+        rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear(); childBadges.Clear();
         if (note.Rows.Count == 0) note.Rows.Add(new());
         int start = 0, end = note.Rows.Count;
         if (Drill)
@@ -79,6 +80,7 @@ partial class PanelWindow
             start = Math.Clamp(note.Index, 0, note.Rows.Count - 1);
             if (!note.Rows[start].Step) { start = note.Rows.FindIndex(x => x.Step); note.Index = start; }
         }
+        bool underStep = false;
         for (int j = start; j < end; j++)
         {
             Part p = note.Rows[j];
@@ -89,16 +91,25 @@ partial class PanelWindow
             string language = p.Kind == "code" ? CodeLanguage(p) : "";
             if (j > start && !Paragraph && !p.Step && !note.Rows[j - 1].Step && Import.CodePair(note.Rows[j - 1], p)) language = Import.Lang(note.Rows[j - 1].Text);
             if (mini && j > start && p.Step) break;
-            double indent = !mini && !Drill && p.ChildStep ? 20 : 0;
+            bool nested = !mini && !Drill && p.ChildStep;
+            double indent = mini ? 5 : 9;
+            if (nested || !p.Step && underStep && p.Kind != "code") indent += 27;
             var row = new DockPanel { Tag = p, AllowDrop = true, Background = Brushes.Transparent };
-            row.Margin = indent > 0
-                ? new Thickness(indent, 2, 2, 1)
-                : new Thickness(!p.Step && p.Kind != "code" && j > start && note.Rows.Take(j).Any(r => r.Step) ? 27 : 0, mini ? 0 : p.Step ? 8 : 0, 2, mini ? 0 : 2);
+            double gap = mini ? 0 : p.Step ? nested ? 7 : j == start ? 8 : 15 : 0;
+            row.Margin = new Thickness(indent, gap, 5, j == end - 1 ? 8 : 0);
+            if (p.Step) underStep = true;
             rows.Children.Add(row);
             row.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(typeof(Part)) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
             row.Drop += (_, e) => { if (e.Data.GetData(typeof(Part)) is Part from && from != p) { Reorder(from, p); e.Handled = true; } };
-            var menu = ToolIcon("\uE700", "操作 · 按住拖动排序", () => { });
-            menu.Width = 17; menu.Padding = new Thickness(1); menu.Opacity = 0; row.MouseEnter += (_, _) => menu.Opacity = .7; row.MouseLeave += (_, _) => menu.Opacity = 0; menu.Cursor = Cursors.SizeAll;
+            var menu = ActionButton("grip", "", "行操作 · 按住拖动排序", () => { }, Muted);
+            menu.Width = 20;
+            menu.Padding = new Thickness(1);
+            menu.Opacity = 0;
+            void ShowHandle() => menu.Opacity = row.IsMouseOver || menu.IsKeyboardFocused ? 1 : 0;
+            row.MouseEnter += (_, _) => ShowHandle();
+            row.MouseLeave += (_, _) => ShowHandle();
+            menu.IsKeyboardFocusedChanged += (_, _) => ShowHandle();
+            menu.Cursor = Cursors.SizeAll;
             Point down = new(); bool drag = false;
             menu.PreviewMouseLeftButtonDown += (_, e) => { down = e.GetPosition(menu); drag = false; };
             menu.PreviewMouseMove += (_, e) =>
@@ -112,22 +123,52 @@ partial class PanelWindow
             menu.VerticalAlignment = VerticalAlignment.Top; Add(row, menu, Dock.Right);
             if (p.Step)
             {
-                var cb = new CheckBox { IsChecked = p.Done, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3, p.ChildStep ? 5 : 8, 6, 0), ToolTip = "标记完成" };
-                CheckStyle(cb); Add(row, cb, Dock.Left);
-                void SyncCheck() { p.Done = cb.IsChecked == true; note.Finished = false; note.Index = note.Rows.IndexOf(p); Dirty(); UpdateCount(); if (editors.TryGetValue(p, out var editor)) { StyleText(editor, p); if (editor.Tag is Action show) show(); } }
-                cb.Checked += (_, _) => SyncCheck(); cb.Unchecked += (_, _) => SyncCheck();
+                var cb = new CheckBox
+                {
+                    IsChecked = p.Done, VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 3, 3, 0), ToolTip = p.Done ? "标记未完成" : "标记完成"
+                };
+                System.Windows.Automation.AutomationProperties.SetName(cb, p.Text.Length == 0 ? "完成步骤" : p.Text);
+                CheckStyle(cb);
+                Add(row, cb, Dock.Left);
+                void SyncCheck()
+                {
+                    p.Done = cb.IsChecked == true;
+                    cb.ToolTip = p.Done ? "标记未完成" : "标记完成";
+                    note.Finished = false;
+                    note.Index = note.Rows.IndexOf(p);
+                    Dirty();
+                    UpdateCount();
+                    if (editors.TryGetValue(p, out var editor))
+                    {
+                        StyleText(editor, p);
+                        if (editor.Tag is Action show) show();
+                    }
+                    if (p.ChildStep)
+                    {
+                        var parent = DirectParent(p);
+                        if (childBadges.TryGetValue(parent, out var badge))
+                            badge.Text = $"{DoneChildCount(parent)}/{ChildCount(parent)}";
+                    }
+                }
+                cb.Checked += (_, _) => SyncCheck();
+                cb.Unchecked += (_, _) => SyncCheck();
                 if (p.TopStep && !mini && !Drill && !Paragraph && !IsMemo)
                 {
-                    int count = ChildCount(p), done = DoneChildCount(p);
-                    var enter = Btn("›", () => EnterDrill(p), false, "双击进入子步骤");
-                    enter.Padding = Pad(5, 1); enter.FontSize = 14; enter.MinHeight = 24; enter.Margin = Pad(2, 0);
-                    enter.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    var badge = Txt(count > 0 ? $"{done}/{count} 子步骤" : "", 11);
-                    badge.Foreground = Muted; badge.Margin = Pad(3, 0); badge.Margin = new Thickness(3, 0, 0, 0);
-                    badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    var sub = Line(badge, enter); sub.VerticalAlignment = VerticalAlignment.Top; sub.Margin = new Thickness(0, 7, 0, 0);
-                    Add(row, sub, Dock.Right);
-                    row.ToolTip = "双击进入子步骤，按 Esc 返回";
+                    int count = ChildCount(p);
+                    if (count > 0)
+                    {
+                        var enter = Btn("", () => EnterDrill(p), false, "查看子步骤");
+                        enter.Padding = Pad(5, 2);
+                        enter.MinHeight = 22;
+                        enter.Margin = new Thickness(3, 4, 1, 0);
+                        enter.VerticalAlignment = VerticalAlignment.Top;
+                        enter.Background = Tint;
+                        var badge = Txt($"{DoneChildCount(p)}/{count}", 11.5, true, Strong);
+                        childBadges[p] = badge;
+                        enter.Content = Line(badge, DrawIcon("right", Strong, 12));
+                        Add(row, enter, Dock.Right);
+                    }
                     row.PreviewMouseLeftButtonDown += (_, e) =>
                     {
                         if (e.ClickCount != 2) return;
@@ -143,10 +184,10 @@ partial class PanelWindow
             if (p.Kind == "image")
             {
                 var image = new Image { Source = store.Image(p.Text), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = Pad(3, 4), Cursor = Cursors.Arrow, ToolTip = "右键打开图片菜单" };
-                var imageMenu = new ContextMenu();
+                var imageMenu = Popup();
                 Item(imageMenu, "查看大图", () =>
                 {
-                    var large = new Window { Title = "StepNote · 图片", Owner = this, Width = Math.Min(950, SystemParameters.WorkArea.Width * .85), Height = SystemParameters.WorkArea.Height * .78, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Image { Source = image.Source, Stretch = Stretch.Uniform }, Background = Brush("#F4F2EE") };
+                    var large = new Window { Title = "StepNote · 图片", Owner = this, Width = Math.Min(950, SystemParameters.WorkArea.Width * .85), Height = SystemParameters.WorkArea.Height * .78, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Image { Source = image.Source, Stretch = Stretch.Uniform }, Background = Chrome };
                     large.KeyDown += (_, e) => { if (e.Key == Key.Escape) large.Close(); }; large.ShowDialog();
                 });
                 Item(imageMenu, "删除此图片", () => Delete(p));
@@ -157,6 +198,8 @@ partial class PanelWindow
                 image.ToolTip = "单击选中 · Delete 删除 · 右键查看大图";
                 overlay.Children.Add(frame);
                 var remove = Btn("删除", () => Delete(p), true, "删除此图片");
+                remove.Background = Brush("#A73530");
+                remove.Foreground = Brushes.White;
                 remove.HorizontalAlignment = HorizontalAlignment.Right; remove.VerticalAlignment = VerticalAlignment.Top;
                 remove.Margin = new Thickness(0, 5, 6, 0); remove.FontSize = 12; remove.Padding = Pad(10, 4);
                 overlay.Children.Add(remove);
@@ -176,16 +219,41 @@ partial class PanelWindow
                 };
                 Selection(); row.Children.Add(overlay); continue;
             }
-            var box = new TextBox { Text = p.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, BorderThickness = new Thickness(0), Padding = Pad(3, 4), MinHeight = 30, Background = Brushes.Transparent, AllowDrop = false, VerticalContentAlignment = VerticalAlignment.Center };
+            var box = new TextBox { Text = p.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, BorderThickness = new Thickness(0), Padding = Pad(2, 2), MinHeight = p.Step ? 30 : 25, SelectionBrush = Accent, CaretBrush = Accent, Background = Brushes.Transparent, AllowDrop = false, VerticalContentAlignment = VerticalAlignment.Center };
+            if (language == "")
+            {
+                box.SetResourceReference(FontFamilyProperty, "ReadingFont");
+                box.SetResourceReference(TextBox.PaddingProperty, "EditorPadding");
+            }
             editors[p] = box; StyleText(box, p);
             if (Paragraph)
             {
                 box.GotKeyboardFocus += (_, _) => ProsePosition(p, box.CaretIndex);
-                box.TextChanged += (_, _) => { p.Text = box.Text; ScanParagraphs(); ProsePosition(p, box.CaretIndex); RefreshNavigation(); };
                 box.SelectionChanged += (_, _) => { if (box.IsKeyboardFocused) ProsePosition(p, box.CaretIndex); };
             }
-            box.TextChanged += (_, _) => { p.Text = box.Text; Dirty(); if (note.Total == 0) RefreshNavigation(); if (!Paragraph && !mini && !IsMemo && title.Text.Length == 0 && title.Parent is Grid g && g.Children.Count > 1 && g.Children[1] is TextBlock tb) { tb.Text = note.Blank ? "步骤标题" : note.Label; tb.Foreground = note.Blank ? Muted : Ink; } };
-            box.GotKeyboardFocus += (_, _) => { box.Background = Brushes.Transparent; if (!mini) { int x = note.Rows.FindLastIndex(note.Rows.IndexOf(p), v => v.TopStep); if (x >= 0) note.Index = x; RefreshNavigation(); } };
+            box.TextChanged += (_, _) =>
+            {
+                var wasBlank = note.Blank;
+                p.Text = box.Text;
+                if (Paragraph)
+                {
+                    ScanParagraphs();
+                    ProsePosition(p, box.CaretIndex);
+                    RefreshNavigation();
+                }
+                Dirty();
+                if (wasBlank != note.Blank) UpdateCount();
+                else if (note.Title.Length == 0) RefreshTitle();
+            };
+            box.GotKeyboardFocus += (_, _) =>
+            {
+                if (mini || Paragraph) return;
+                int index = note.Rows.IndexOf(p);
+                if (index < 0) return;
+                int x = note.Rows.FindLastIndex(index, v => Drill ? v.ChildStep : v.TopStep);
+                if (x >= 0) note.Index = x;
+                RefreshNavigation();
+            };
             box.LostKeyboardFocus += (_, _) => StyleText(box, p);
             box.PreviewKeyDown += (_, e) =>
             {
@@ -246,21 +314,20 @@ partial class PanelWindow
             var grid = new Grid(); grid.Children.Add(box); row.Children.Add(grid);
             if (language != "")
             {
-                row.Margin = new Thickness(2, 0, 4, 6);
+                row.Margin = new Thickness(9, 0, 9, 5);
                 row.Children.Remove(menu);
                 menu.Margin = new Thickness(0, 0, 4, 0);
                 menu.VerticalAlignment = VerticalAlignment.Center;
-                menu.Foreground = Brush("#DDDCD6");
-                menu.MouseEnter += (_, _) => menu.Background = Brush("#484743");
+                menu.Content = DrawIcon("grip", Brush("#D2D1CA"), 17);
                 box.Tag = menu;
-                var codeMenu = new ContextMenu();
+                var codeMenu = Popup();
                 Item(codeMenu, "删除代码块", () => Delete(p)); Item(codeMenu, "在下方插入正文", () => { Snapshot(); var x = new Part(); note.Rows.Insert(note.Rows.IndexOf(p) + 1, x); Changed(x); });
                 grid.ContextMenu = codeMenu;
             }
             MarkdownEditor(grid, box, p, language);
             if (note.Blank && j == 0)
             {
-                var hint = Txt(IsMemo ? "记下想法，或粘贴图片…" : Paragraph ? "输入或粘贴原文，回车换行" : "输入第一步，回车添加下一步", 13); hint.Foreground = Muted; hint.IsHitTestVisible = false; hint.Margin = Pad(4, 0);
+                var hint = Txt(IsMemo ? "记下想法，或粘贴图片…" : Paragraph ? "输入或粘贴原文，回车换行" : "输入第一步，按回车继续", 13); hint.Foreground = Muted; hint.IsHitTestVisible = false; hint.Margin = Pad(4, 0);
                 grid.Children.Add(hint); box.TextChanged += (_, _) => hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Hidden;
             }
         }
@@ -276,13 +343,13 @@ partial class PanelWindow
     }
     void StyleText(TextBox box, Part p)
     {
-        TextBlock.SetLineHeight(box, IsMemo || Paragraph ? 27 : 22);
-        box.FontSize = p.Step || p.Kind == "head" ? (p.ChildStep ? 14.5 : 15.5) : p.Kind == "code" ? 13 : IsMemo || Paragraph ? 15 : 14;
-        box.FontWeight = p.Step || p.Kind == "head" ? FontWeights.SemiBold : FontWeights.Normal;
-        box.Foreground = p.Done ? Muted : p.Step || p.Kind == "head" ? Ink : Brush("#57534E");
+        TextBlock.SetLineHeight(box, IsMemo || Paragraph ? 27 : p.Step ? 23 : 21);
+        box.FontSize = p.Step || p.Kind == "head" ? (p.ChildStep || p.Done ? 15 : 16) : p.Kind == "code" ? 13 : IsMemo || Paragraph ? 15 : 14;
+        box.FontWeight = (p.Step && !p.ChildStep && !p.Done || p.Kind == "head") ? FontWeights.Medium : FontWeights.Normal;
+        box.Foreground = p.Done ? Body : p.Step || p.Kind == "head" ? Ink : Body;
         box.TextDecorations = p.Step && p.Done ? TextDecorations.Strikethrough : null;
-        if (p.Kind == "code") box.FontFamily = new FontFamily("Consolas, Microsoft YaHei UI");
-        box.Background = p.Kind == "code" ? Brush("#FFF0EEE8") : Brushes.Transparent;
+        if (p.Kind == "code") box.FontFamily = Mono;
+        box.Background = Brushes.Transparent;
     }
     void Insert(Part p, TextBox box, List<Part> input)
     {
@@ -393,10 +460,18 @@ partial class PanelWindow
         if (j > i) { if (from.Step && to.TopStep) { j = list.FindIndex(j + 1, x => !x.ChildStep); if (j < 0) j = list.Count; } else if (from.ChildStep && to.ChildStep) { j = list.FindLastIndex(j, x => x.ChildStep) + 1; } else j++; }
         Snapshot(); var moving = list.GetRange(i, end - i); list.RemoveRange(i, end - i); list.InsertRange(j > i ? j - moving.Count : j, moving); Changed();
     }
-    static void Item(ContextMenu m, string label, Action a) { var it = new MenuItem { Header = label }; it.Click += (_, _) => a(); m.Items.Add(it); }
+    static ContextMenu Popup(FrameworkElement? target = null) => new() { Style = Look("PopupMenu"), PlacementTarget = target };
+    static void Item(ContextMenu menu, string label, Action action)
+    {
+        var parts = Regex.Split(label, @"\s{2,}");
+        var item = new MenuItem { Header = parts[0], InputGestureText = parts.ElementAtOrDefault(1) ?? "" };
+        if (label.StartsWith("删除")) item.Foreground = Tone("Danger");
+        item.Click += (_, _) => action();
+        menu.Items.Add(item);
+    }
     void PartMenu(Button b, Part p)
     {
-        int i = note.Rows.IndexOf(p); var m = new ContextMenu { PlacementTarget = b };
+        int i = note.Rows.IndexOf(p); var m = Popup(b);
         if (p.Kind != "image")
         {
             if (!Paragraph) Item(m, p.Step ? "取消步骤标记 / 并入上一段" : "标记为步骤", () => { Snapshot(); p.Kind = p.Step ? "text" : "step"; p.Done = false; Changed(); });
@@ -414,12 +489,17 @@ partial class PanelWindow
     }
     void More(FrameworkElement b)
     {
-        var menu = new ContextMenu { PlacementTarget = b };
+        var menu = Popup(b);
+        Item(menu, "新建步骤    Ctrl + N", NewNote);
         Item(menu, "新建备忘录    Ctrl + M", NewMemo);
         if (!library && !note.Blank) Item(menu, IsMemo ? "复制为步骤草稿" : "复制为备忘录", DuplicateAs);
-        Item(menu, "调整大小", () => Sizes());
+        menu.Items.Add(new Separator());
+        Item(menu, "切换主题    " + Appearance.FromId(prefs.Theme).Name, () =>
+            Dispatcher.InvokeAsync(() => ThemeMenu(b).IsOpen = true));
+        Item(menu, "调整大小", Sizes);
         Item(menu, "贴边收纳", DockEdge);
-        if (!mini) Item(menu, clean ? "显示工具栏" : "隐藏工具栏", () => { clean = !clean; Build(); });
+        if (!mini && !library) Item(menu, clean ? "显示工具栏" : "隐藏工具栏", ToggleToolbar);
+        if (!library) Item(menu, mini ? "展开全文" : "极简模式", Mini);
         Item(menu, "鼠标穿透    Alt + " + prefs.PassKey, Pass);
         if (library) { Item(menu, "快捷键设置", KeysDialog); Item(menu, "退出 StepNote", Close); menu.IsOpen = true; return; }
         menu.Items.Add(new Separator());
@@ -452,8 +532,3 @@ partial class PanelWindow
         Item(menu, "退出 StepNote", Close); menu.IsOpen = true;
     }
 }
-
-
-
-
-

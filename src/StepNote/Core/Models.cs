@@ -56,4 +56,5 @@ public class Prefs
     public string ShowKey { get; set; } = "Q";
     public string PassKey { get; set; } = "W";
     public bool Pin { get; set; } = true;
+    public string Theme { get; set; } = "A";
 }
