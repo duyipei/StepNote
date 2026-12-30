@@ -1,133 +1,188 @@
-<p align="center">
-  <a href="README.md">简体中文</a> &nbsp; · &nbsp; <strong>English</strong>
-  &nbsp; &nbsp; / &nbsp; &nbsp;
-  <a href="docs/guide.md">Guide (中文)</a> &nbsp; · &nbsp;
-  <a href="https://github.com/shark6438/StepNote/releases">Releases</a> &nbsp; · &nbsp;
-  <a href="https://github.com/shark6438/StepNote/issues">Feedback</a>
-</p>
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cover-en-dark.png">
-  <img width="100%" src="docs/assets/cover-en.png" alt="StepNote for Windows. Turn a guide into a floating checklist with nested steps and saved progress.">
+  <img src="docs/assets/cover-en.png" width="100%" alt="StepNote · Turn a guide into a floating checklist for Windows.">
 </picture>
 
 <p align="center">
-  <a href="https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe"><img src="docs/assets/install-en.png" width="196" alt="Download the Windows installer"></a>
-  &nbsp;
-  <a href="https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe"><img src="docs/assets/portable-en.png" width="196" alt="Download the portable executable"></a>
+  <a href="README.md">简体中文</a> &nbsp; / &nbsp; <strong>English</strong>
+  &nbsp; · &nbsp; <a href="https://github.com/shark6438/StepNote/releases/latest">Latest release</a>
+  &nbsp; · &nbsp; <a href="docs/guide.md">Guide (中文)</a>
+  &nbsp; · &nbsp; <a href="https://github.com/shark6438/StepNote/issues">Feedback</a>
+  &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
+
+**StepNote keeps the next step in sight while you work.** Paste a tutorial or an AI reply into an always-on-top window. Check off each action, click through to the app underneath, and resume where you stopped. Local splitting works without an account or API key.
+
+## Install
+
+Windows 10 / 11 x64 · Includes the .NET runtime · Simplified Chinese interface
 
 <p align="center">
-  <a href="https://github.com/shark6438/StepNote/releases/latest"><img src="https://img.shields.io/github/v/release/shark6438/StepNote?label=StepNote&amp;color=36694f" alt="Latest release"></a>
-  <a href="https://github.com/shark6438/StepNote/actions/workflows/ci.yml"><img src="https://github.com/shark6438/StepNote/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-667963" alt="MIT"></a>
-  &nbsp; Windows 10 / 11 · x64
+  <a href="https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe"><img width="196" src="docs/assets/install-en.png" alt="Download Windows installer"></a>
+  &nbsp;
+  <a href="https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe"><img width="196" src="docs/assets/portable-en.png" alt="Download single-file portable build"></a>
 </p>
 
-**StepNote turns instructions into a checklist that floats over your Windows apps.** Paste a tutorial or an AI reply, work through it at your own pace, and pick up where you left off.
+![StepNote walkthrough. Paste a guide, check a step, read ahead, switch to compact mode and start a fresh run.](docs/assets/walkthrough-en.gif)
 
-Local splitting works without an account or API key. [Version 2.2.0](https://github.com/shark6438/StepNote/releases/tag/v2.2.0) also lets you connect a model of your choice. The app interface is in Simplified Chinese. The guide below includes the labels you’ll see on screen.
+<p align="center"><sub>13-second tour &nbsp; · &nbsp; <a href="docs/assets/example-en.png">Still frame</a> &nbsp; · &nbsp; <a href="https://github.com/shark6438/StepNote/releases/latest/download/SHA256SUMS.txt">SHA-256</a> &nbsp; · &nbsp; <a href="https://github.com/shark6438/StepNote/releases">All versions</a></sub></p>
 
-## Try it with a real task
+Choose the **[installer](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe)** for a Start menu entry and optional desktop shortcut. It installs for the current user without administrator rights. Or run the **[portable EXE](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe)** from any folder. Both builds use the same notes under your Windows account.
 
-Launch StepNote. Press <kbd>Alt</kbd> + <kbd>Q</kbd> to show the window, then <kbd>Ctrl</kbd> + <kbd>N</kbd> for a new checklist. Paste this example with <kbd>Ctrl</kbd> + <kbd>V</kbd>.
+<details>
+<summary>Verify a download, upgrade or uninstall</summary>
+
+- The executables are unsigned. Windows SmartScreen may show a warning. Download from [GitHub Releases](https://github.com/shark6438/StepNote/releases/latest). Run `Get-FileHash .\StepNote-Setup.exe -Algorithm SHA256` in PowerShell and compare it with [SHA256SUMS.txt](https://github.com/shark6438/StepNote/releases/latest/download/SHA256SUMS.txt) from the same release. Use `StepNote.exe` for the portable build.
+- Quit from the tray before running an updated installer or replacing the portable EXE.
+- Uninstalling through Windows Settings removes the program, shortcuts and any sign-in entry still pointing to that installation. Local data stays on your PC. The portable build creates no uninstaller entry.
+
+</details>
+
+[First checklist](#first-checklist)　·　[Click-through](#click-through)　·　[Optional AI](#optional-ai)　·　[Everyday use](#everyday-use)　·　[Comparison](#comparison)　·　[Shortcuts](#shortcuts)
+
+## First checklist
+
+Press <kbd>Alt</kbd> + <kbd>Q</kbd> to show the window and <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste. StepNote recognizes numbered instructions, step headings and bullets locally. Explanations, code and screenshots stay beside the task.
+
+<details>
+<summary><strong>Try a monthly report with three steps and two subtasks</strong></summary>
+
+Press <kbd>Ctrl</kbd> + <kbd>N</kbd> for a new draft. Choose 步骤 (Steps) and paste this example.
 
 ```text
 1. Open the sales sheet
 Check the date and amount columns.
-2. Filter this month’s sales
+2. Filter sales by month
    1. Set the date range
    2. Verify the first and last dates
 3. Export the workbook
 Save a copy to keep the original intact.
 ```
 
-You’ll get **three main steps and two subtasks**, just like the cover. Check off step one and skip ahead to step three. The counter still says **1/3**. You can read ahead without changing your progress.
-
-<details>
-<summary><strong>Did several actions end up in one step?</strong></summary>
-
-Switch to 段落 (Paragraph), put each action on its own numbered line, then switch back to 步骤 (Steps). You can also hover over a line and open its six-dot menu to mark it as a step. Use <kbd>Tab</kbd> to indent a step and <kbd>Shift</kbd> + <kbd>Tab</kbd> to promote it. StepNote supports one level of subtasks.
+Check off step one and move to step two. **2/3** beside the title shows your reading position. **1/3** beside the progress bar shows what you finished. On lists of 2 to 12 steps, click a segment to jump directly to a step.
 
 </details>
 
-## Click through the checklist
+**Did three actions become one checkbox?** A single line like “Open the file, filter the dates, export the sheet” can be read as one step. Choose 段落 (Paragraph), put each action on its own numbered line and switch back to 步骤.
 
-If the window covers the **Export** button, press <kbd>Alt</kbd> + <kbd>W</kbd>. The checklist fades and the app underneath receives your click. Press the shortcut again to edit or check off a step.
+![One long instruction becomes three checkboxes after numbering the lines in Paragraph mode](docs/assets/repair-en.png)
 
-![Example export screen with StepNote on top. Alt + W lets the click reach Export, then restores normal interaction.](docs/assets/click-through.gif)
+- **Fix one line.** Hover over it and open the six-dot menu. Choose 标记为步骤 to make a step, or 取消步骤标记 / 并入上一段 to turn it back into text. Drag the handle to reorder.
+- **Group related actions.** StepNote keeps one level of indented subtasks. Press <kbd>Tab</kbd> to indent or <kbd>Shift</kbd> + <kbd>Tab</kbd> to promote. Click the counter beside a parent step or double-click its empty space to focus on the group. Press <kbd>Esc</kbd> to return.
 
-> The animation uses a sample export window. You control the app underneath. Double-click the StepNote tray icon to get back to edit mode if you forget the shortcut.
+## Click-through
 
-## Start with a guide or just a goal
+When the panel covers **Export**, press <kbd>Alt</kbd> + <kbd>W</kbd>. The guide fades. Click the same spot to reach the button underneath. Press the shortcut again to edit, check off a step or drag the panel.
 
-Open **… → AI 设置** (AI settings) to add a service and enable AI. In a new draft, the **使用 AI 分步** checkbox controls the next paste for that draft. Each new draft starts with your saved preference.
+![Alt + W lets the click reach the Export button underneath the floating checklist](docs/assets/click-through.gif)
 
-| What you have | Pick | What happens |
+The demo uses a sample export window. You control the app underneath. To exit click-through without the shortcut, double-click the StepNote tray icon.
+
+## Optional AI
+
+**[New in v2.2.0](https://github.com/shark6438/StepNote/releases/tag/v2.2.0)**　Add a service under **… → AI 设置** (AI settings) and enable AI. The 使用 AI 分步 checkbox above Paste controls the current draft. New drafts start with your saved preference.
+
+| What you have | Choose | What happens |
 | --- | --- | --- |
-| A numbered tutorial | Local splitting | StepNote recognizes headings, lists and indentation on your PC. |
-| A dense paragraph of instructions | 整理原文 · Organize | The model is asked to group the actions you supplied without adding tasks. |
-| A goal like “Run a hybrid team meeting on Friday” | 补全步骤 · Expand | The model can suggest missing actions, such as creating a meeting link. |
+| Numbered instructions | Leave AI unchecked | Local rules split the text on your PC |
+| A paragraph full of instructions | 整理原文 · Organize | The model is asked to group the actions you supplied without adding tasks |
+| A goal like “Run a hybrid meeting on Friday” | 补全步骤 · Expand | The model can suggest missing actions, such as creating a video link |
 
 ### Break down a single step
 
-Hover over a main step and click the **✧** icon, or choose **AI 细化** from its six-dot menu. Add context like “Two people are joining remotely.” Review the suggestions and choose what to add.
+Hover over a main step and click **✧**, or choose **AI 细化** from the row menu. Add context such as “Two people will join remotely.” Pick the suggestions you want to keep.
 
-![The refinement dialog takes extra context and shows a preview with one duplicate filtered out and two suggestions selected](docs/assets/refine.png)
+![Refine a meeting task, skip a duplicate, then select a meeting link and equipment check](docs/assets/refine.png)
 
-This example uses a simulated response. One of the two existing subtasks is complete. Adding two more leaves **one of four complete**. StepNote filters exact duplicates locally. You decide whether similar suggestions are useful.
+This example uses a simulated response. StepNote filters exact duplicates locally. If one of two subtasks is checked, adding two suggestions gives you **one of four complete**. Existing checkmarks stay in place.
 
 <details>
-<summary><strong>Connect a model, control what gets sent, or recover a previous version</strong></summary>
+<summary><strong>Connect a service, control what gets sent and restore an earlier version</strong></summary>
 
-| Choose a service | Choose a mode for this draft |
+| Set up a service | Choose a mode for this draft |
 | :---: | :---: |
-| <img src="docs/assets/ai-settings.png" width="350" alt="AI profiles and default analysis mode"> | <img src="docs/assets/draft-ai.png" width="288" alt="AI opt-in and mode selection in a new checklist"> |
+| <img src="docs/assets/ai-settings.png" width="337" alt="Service profiles and default mode"> | <img src="docs/assets/draft-ai.png" width="279" alt="AI opt-in for a new checklist"> |
 
-1. Choose DeepSeek, OpenAI or Qwen. You can also enter an OpenAI Chat Completions endpoint or a compatible Anthropic Messages endpoint that accepts a Bearer token. Save several profiles and switch between them.
-2. Check the destination before entering your API key. 测试连接 (Test connection) sends a built-in example and may incur a charge. Both AI and automatic analysis on paste are off by default.
-3. New checklists send the text you submit. Refinement sends the selected step and your extra instructions. You can include the text of the other steps by checking the context box. Images and attachments stay on your device.
-4. Review model output against the original under **… → 查看原文**. You can analyze it again and preview the result before replacing the list. Restore the previous version to recover your edits and checkmarks. If a new request fails, retry or use local splitting.
+1. Choose DeepSeek, OpenAI or Qwen. You can also use an OpenAI Chat Completions endpoint or an Anthropic Messages endpoint that accepts Bearer tokens. Verify the address before entering your own API key. You can save several profiles.
+2. AI and automatic analysis on paste are off by default. 测试连接 (Test connection) sends a built-in sample and may incur a charge. With AI checked, pasting text into a blank checklist sends that text to the selected service. Images, attachments and other notes stay local.
+3. Refinement sends the selected step and any extra instructions. Select the context checkbox to include the other steps. Edits made while waiting for a response trigger a preview before replacement.
+4. Models can miss details. Open **… → 查看原文** to check or reanalyze the original. Preview the result before replacing the current list. You can restore the previous version and its progress. If a new request fails, retry or use local splitting.
 
-[Configuration guide in Chinese](docs/guide.md#ai-智能分步) · [View original text](docs/assets/ai-source.png)
+[Setup guide in Chinese](docs/guide.md#ai-智能分步) · [View original text](docs/assets/ai-source.png)
 
 </details>
 
-## Run the same checklist again
+## Everyday use
 
-Click the **☆** to save a monthly routine as a template. Open the library with <kbd>Ctrl</kbd> + <kbd>O</kbd>, find 收藏模板 (Templates) and click 开始 (Start). Each run has its own progress. Use <kbd>Ctrl</kbd> + <kbd>M</kbd> for a quick memo or a screenshot.
+**Keep commands with the instructions.** StepNote renders Markdown headings, quotes, lists and fenced code. Language labels enable syntax highlighting. Click 复制 to copy an entire block. Copying never runs a command.
 
-| Follow a technical guide | Find a note later |
-| :---: | :---: |
-| <img src="docs/assets/code.png" width="352" alt="Bash and Python blocks with syntax highlighting and copy controls"> | <img src="docs/assets/memos.png" width="352" alt="Library with a search field, pinned notes and recent edits"> |
-| Keep Markdown and code next to the relevant step. Copying a block never runs it. | Search titles and note text. Press Enter to open the first match. |
+![A code checklist in Charcoal and the memo library in Terracotta](docs/assets/tools-en.png)
 
-## Make room for your work
+**Start next month’s report.** Click **☆** to save a template. Open the library with <kbd>Ctrl</kbd> + <kbd>O</kbd> and choose 开始 (Start) under 收藏模板 (Templates). Each run has its own progress.
 
-Click 极简 (Compact) to show only the current step. Use the arrow in the top bar to tuck the window against the edge of the screen. Choose **… → 切换主题** to switch themes.
+**Keep a screenshot or a quick note.** Press <kbd>Ctrl</kbd> + <kbd>M</kbd> for a memo. Pin it or search by title and content. Press Enter to open the first match. [Code example](docs/assets/code.png) · [Memo library](docs/assets/memos.png)
+
+### Keep one step visible or tuck it away
+
+Choose 极简 (Compact) for the current step. Click the top bar’s right arrow to dock at the screen edge. Click the edge tab to expand or drag it back into your workspace. Pick a theme under **… → 切换主题**. Your choice persists across restarts.
 
 ![Compact mode in Graphite, Pine, Terracotta and Charcoal](docs/assets/themes.png)
 
-## Downloads and shortcuts
+## Comparison
 
-The **[installer](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe)** sets up StepNote for your Windows user. The **[portable build](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe)** runs from a single EXE. Both include the runtime and share local data under the same Windows account.
+StepNote suits a particular workflow. Paste unformatted instructions, work through them in a floating panel and click the app behind it.
+
+| Workflow | **StepNote** | [Sticky Notes](https://support.microsoft.com/en-us/windows/apps/stickynotes/get-started-with-sticky-notes) | [Tinta](https://github.com/oipoistar/tinta) | [PinNotes](https://github.com/AleenaTahir1/Pin-Notes) |
+| --- | --- | --- | --- | --- |
+| Primary use | Follow a guide | Quick notes and sync | Markdown and Mermaid | Pinned notes |
+| Always on top | Yes | No, standalone | [Yes](https://github.com/oipoistar/tinta/blob/master/CHANGELOG.md) | Yes |
+| Start a list | Paste instructions | Write a list | Open a file with `- [ ]` tasks | Write Markdown tasks |
+| Split plain instructions | Yes | — | — | — |
+| Click through to another app | `Alt + W` | — | — | — |
+| Data | Local SQLite | Microsoft account sync available | Local files | Local or Obsidian sync |
+
+<sub>Based on the linked project documentation. A dash means we found no documented equivalent. The Sticky Notes column covers the standalone app. [OneNote’s pop-out notes](https://techcommunity.microsoft.com/blog/microsoft_365blog/onenote%E2%80%99s-new-sticky-notes-feature-for-windows-receives-update/4240339) can stay on top.</sub>
+
+**When another tool fits better.** For a quick reminder you can read on your phone, consider Sticky Notes. For reading a finished Markdown document, try a dedicated reader. For a short to-do list in the corner of your desktop, a pinned note may be enough.
+
+## Shortcuts
+
+![Alt Q to show or hide, Alt W for click-through, Ctrl N for a list, Ctrl M for a memo, Ctrl O for the library and Ctrl Enter to split](docs/assets/keys-en.png)
+
+<kbd>Alt</kbd> + <kbd>Q</kbd> and <kbd>Alt</kbd> + <kbd>W</kbd> work across apps. To change conflicting shortcuts, right-click the tray icon and choose 快捷键设置. Inside StepNote, press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste text or screenshots and <kbd>Ctrl</kbd> + <kbd>S</kbd> to save immediately.
+
+<details>
+<summary><strong>Keyboard reference and tray controls</strong></summary>
 
 | Shortcut | Action | Shortcut | Action |
 | --- | --- | --- | --- |
 | `Alt + Q` | Show or hide | `Alt + W` | Toggle click-through |
 | `Ctrl + N` | New checklist | `Ctrl + M` | New memo |
-| `Ctrl + O` | Open library | `Ctrl + Enter` | Split at the caret |
+| `Ctrl + O` | Toggle library | `Ctrl + Enter` | Split at the caret |
+| `Enter` | Add the next step | `Shift + Enter` | New line within a step |
+| `Tab` | Indent a step | `Shift + Tab` | Promote a subtask |
+
+- 开机自动启动 starts the app silently in the tray at sign-in. It uses the current user’s Run key and requires no administrator rights. The tray menu can also open the Startup folder.
+- 检查更新… checks GitHub for a newer release and offers to open the download page.
+- The minus button hides the panel. Choose 退出 StepNote in the tray menu to quit.
+
+</details>
+
+## Local data and development
+
+Notes, images, templates, originals and progress live in `%LOCALAPPDATA%\StepNote\StepNote.db`. The database has no additional encryption. **Quit from the tray before copying the entire data directory.** The app reads the clipboard when you paste.
+
+Windows Credential Manager stores API keys separately. You’ll need to re-enter them on another PC. Check the destination and text before sharing. Canceling a request cannot recall data already sent.
+
+StepNote uses .NET 9, WPF and SQLite. The code is organized into `App`, `Core`, `Data`, `Platform`, `Services`, `UI` and `Verify`. [Build from source](docs/build.md) · [Architecture](docs/architecture.md) · [CI](https://github.com/shark6438/StepNote/actions/workflows/ci.yml)
 
 <details>
-<summary><strong>Verify a download, launch at sign-in, or back up your data</strong></summary>
+<summary>Earlier interface demos</summary>
 
-- The executables are unsigned. Windows SmartScreen may show a warning. Download from [GitHub Releases](https://github.com/shark6438/StepNote/releases/latest) and compare the file’s SHA-256 hash with [SHA256SUMS.txt](https://github.com/shark6438/StepNote/releases/latest/download/SHA256SUMS.txt) for the same version.
-- Right-click the tray icon to set global shortcuts or launch at sign-in. The minus button hides the panel. Use the tray menu to quit.
-- StepNote stores notes, originals, previous versions and images in `%LOCALAPPDATA%\StepNote\StepNote.db`. The database has no additional encryption. Quit from the tray before copying the whole data directory.
-- Windows Credential Manager stores API keys separately. Re-enter them on a new PC. Check what you’re sharing before sending text to a provider.
+[19-second tour](docs/assets/tour.gif) · [Before and after pasting](docs/assets/auto-split.png) · [Fix the split](docs/assets/split-repair.png) · [Click-through on and off](docs/assets/pass-through.png)
 
 </details>
 
 ---
 
-[Guide (中文)](docs/guide.md) · [Changelog](CHANGELOG.md) · [Build](docs/build.md) · [Architecture](docs/architecture.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[Guide (中文)](docs/guide.md) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](third-party/README.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
