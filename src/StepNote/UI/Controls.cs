@@ -40,6 +40,7 @@ partial class PanelWindow
     {
         string path = key switch
         {
+            "spark" => "M10 3Q11 11 19 12Q11 13 10 21Q9 13 1 12Q9 11 10 3Z M19 2V8 M16 5H22",
             "library" => "M5 3.5H19Q21 3.5 21 5.5V18.5Q21 20.5 19 20.5H5Q3 20.5 3 18.5V5.5Q3 3.5 5 3.5Z M9 4V20 M13 9H17 M13 13H16",
             "dock" => "M3 12H15M10 7L15 12 10 17M20 4V20",
             "bar" => "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4Z M3 14H21 M7 17H10",

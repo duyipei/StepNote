@@ -64,21 +64,72 @@ partial class PanelWindow
         headline.HorizontalAlignment = HorizontalAlignment.Center;
         headline.Margin = new Thickness(0, 10, 0, 5);
         intro.Children.Add(headline);
-        var detail = Txt("支持文字、Markdown 和截图", 12, false, Muted);
+        var detail = Txt("", 12, false, Muted);
+        detail.MaxWidth = 245;
         detail.HorizontalAlignment = HorizontalAlignment.Center;
         intro.Children.Add(detail);
+
+        Action refresh = () => { };
+        var mode = AiDropdown("", () => new[] { "整理原文", "补全步骤" }, select =>
+        {
+            draftExpand = select == "补全步骤";
+            refresh();
+        });
+        mode.Padding = Pad(9, 3);
+        mode.FontSize = 12;
+        mode.MinHeight = 26;
+        mode.Margin = new Thickness(12, 0, 0, 0);
+        mode.Foreground = Strong;
+        var toggle = AiToggle("使用 AI 分步", UseAiForPaste, on =>
+        {
+            draftOptIn = on;
+            refresh();
+        }, out var check);
+        check.ToolTip = "仅影响当前草稿。勾选后粘贴文字会发送给当前 AI 服务。";
+        var choice = Line(toggle, mode);
+        choice.HorizontalAlignment = HorizontalAlignment.Center;
+        choice.Margin = new Thickness(0, 12, 0, 0);
+        choice.Visibility = Ready ? Visibility.Visible : Visibility.Collapsed;
+        intro.Children.Add(choice);
+
         var paste = ActionButton("paste", "粘贴", "从剪贴板粘贴  Ctrl+V",
             () => HandlePaste(editors.Values.FirstOrDefault(), Clipboard.GetDataObject), Strong);
         var hotkey = Txt("Ctrl + V", 11, true, Strong);
         hotkey.Margin = Pad(5, 1);
         var key = Rounded(hotkey, Paper, 4);
-        key.Margin = new Thickness(9, 0, 0, 0);
-        ((StackPanel)paste.Content).Children.Add(key);
+        key.Margin = new Thickness(8, 0, 0, 0);
+        var pasteGroup = (StackPanel)paste.Content;
+        pasteGroup.Children.Add(key);
         paste.Background = Tint;
-        paste.Padding = Pad(12, 8);
-        paste.HorizontalAlignment = HorizontalAlignment.Center;
-        paste.Margin = new Thickness(0, 15, 0, 4);
-        intro.Children.Add(paste);
+        paste.Padding = Pad(10, 8);
+        var ai = ActionButton("spark", "AI 设置", "AI 设置",
+            () => { if (UseAiForPaste) OpenAnalysis(); else AiSettings(); }, Strong);
+        ai.Background = Soft;
+        ai.Padding = Pad(10, 8);
+        ai.Margin = new Thickness(8, 0, 0, 0);
+        var shortcuts = Line(paste, ai);
+        shortcuts.Margin = new Thickness(0, 12, 0, 4);
+        shortcuts.HorizontalAlignment = HorizontalAlignment.Center;
+        intro.Children.Add(shortcuts);
+
+        refresh = () =>
+        {
+            bool on = UseAiForPaste;
+            mode.Content = (DraftExpand ? "补全步骤" : "整理原文") + "  ▾";
+            mode.IsEnabled = on;
+            mode.Opacity = on ? 1 : .52;
+            mode.ToolTip = on ? "选择本次分析模式" : "勾选后可选择分析模式";
+            detail.Text = on ? "粘贴文字将发送至 " + Ai.Active!.Name : Ready ? "本地分步 · 文字不会发送给 AI" : "支持文字、Markdown 和截图";
+            detail.ToolTip = on ? Ai.Active!.Address : null;
+            headline.Text = on ? "让 AI 帮你拆解步骤" : "粘贴教程，自动拆成步骤";
+            ((TextBlock)pasteGroup.Children[1]).Text = on ? "粘贴并分析" : "粘贴";
+            ((TextBlock)((StackPanel)ai.Content).Children[1]).Text = on ? "输入文字" : "AI 设置";
+            ai.ToolTip = on ? "手动输入目标或教程" : "AI 设置";
+            paste.ToolTip = on ? "粘贴文字并发送给当前服务  Ctrl+V" : "在本地粘贴  Ctrl+V";
+            System.Windows.Automation.AutomationProperties.SetName(ai, (string)ai.ToolTip);
+            System.Windows.Automation.AutomationProperties.SetName(paste, (string)paste.ToolTip);
+        };
+        refresh();
         var memo = Btn("写备忘录", NewMemo, false, "新建备忘录  Ctrl+M");
         memo.FontSize = 12;
         memo.HorizontalAlignment = HorizontalAlignment.Center;
@@ -89,9 +140,15 @@ partial class PanelWindow
         canvas.SizeChanged += (_, _) =>
         {
             var height = canvas.ActualHeight;
-            intro.Visibility = note.Blank && note.Rows.Count == 1 && height > 157 ? Visibility.Visible : Visibility.Collapsed;
-            art.Visibility = height >= 288 ? Visibility.Visible : Visibility.Collapsed;
-            memo.Visibility = height >= 204 ? Visibility.Visible : Visibility.Collapsed;
+            double extra = Ready ? 40 : 0;
+            intro.Visibility = note.Blank && note.Rows.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
+            art.Visibility = height >= 296 + extra ? Visibility.Visible : Visibility.Collapsed;
+            memo.Visibility = height >= 202 + extra ? Visibility.Visible : Visibility.Collapsed;
+            headline.Visibility = height >= 151 + extra ? Visibility.Visible : Visibility.Collapsed;
+            detail.Visibility = height >= 125 + extra ? Visibility.Visible : Visibility.Collapsed;
+            shortcuts.Visibility = height >= 92 + extra ? Visibility.Visible : Visibility.Collapsed;
+            choice.Margin = new Thickness(0, height < 150 ? 0 : 12, 0, 0);
+            key.Visibility = canvas.ActualWidth < 274 ? Visibility.Collapsed : Visibility.Visible;
         };
     }
 }

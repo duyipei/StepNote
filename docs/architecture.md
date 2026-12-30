@@ -34,6 +34,8 @@ App ──> UI ──> Core
 
 新增导入规则时优先改这里，并在 `tests/StepNote.Tests/ImportTests.cs` 添加不依赖界面的样例测试。
 
+`Ai.cs` 定义不含密钥的配置、两级清单校验、子步骤去重和单版恢复。原文与上一版随 Note 保存，不递归保存历史。
+
 ### Data
 
 - `Store.cs`：SQLite 架构与读写，保存笔记、图片、模板、备忘录、设置和执行记录。
@@ -44,9 +46,13 @@ App ──> UI ──> Core
 - `HotkeyRegistration.cs`：全局快捷键注册与释放。
 - `StartupRegistration.cs`：当前用户登录自启项。`RunKeyPath`、`ValueName`、`TrayArgument` 为常量；`IsEnabled` 仅当启动项精确指向当前可执行文件时为真；`RepairStaleEntry` 只在旧目标文件不存在时修复，避免便携版接管已安装版启动项；`ParseExecutablePath` 兼容手工编辑的历史格式。
 
+- `AiCredentials.cs` 使用 Windows 通用凭据。凭据目标包含配置 ID 和服务协议、完整端点的摘要。
+
 ### Services
 
 - `UpdateChecker.cs`：请求 GitHub 最新发行版，解析标签并比较版本。网络失败由调用方提示，不阻塞主流程。
+
+- `AiClient.cs` 发送兼容 Chat Completions 或 Messages 的请求，禁用自动重定向。验证完成标记和返回结构后才构建步骤。
 
 ### UI
 
@@ -60,9 +66,13 @@ App ──> UI ──> Core
 - `MarkdownView.cs` / `Syntax.cs`：Markdown 预览、代码高亮、整块复制。
 - `TrayIcon.cs`：托盘图标和菜单；菜单项的显示与禁用状态在这里集中处理。
 
+- `AiControls.cs` 提供适配主题的弹窗控件。`AiSettings.cs` 管理服务。`AiFlow.cs` 检查目标笔记、编辑版本、取消状态和当前服务。`AiReview.cs` 处理输入、预览和选择。
+
 ### Verify
 
 - `Verify.cs`：`StepNote.exe --verify` 的桌面断言，包括导入、导航、窗口行为、启动项临时注册表、版本比较和截图输出。它使用 `verification-data` 下的随机独立数据库。
+
+- `VerifyAi.cs` 用独立测试库和模拟响应验证分步、取消、去重、恢复、界面尺寸和四套主题。测试过程不向模型发送笔记。
 
 ## 扩展功能时的建议
 

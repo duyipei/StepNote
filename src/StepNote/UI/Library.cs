@@ -4,7 +4,7 @@ partial class PanelWindow
     bool dirty;
     void Dirty(bool content = true)
     {
-        if (content) undoImage = false;
+        if (content) { revision++; undoImage = false; lastPaste = null; }
         if (!loaded || closing) return;
         if (content) { if (welcome != null) welcome.Visibility = Visibility.Collapsed; note.Changed = DateTime.Now; if (!mini) Status("正在保存…"); }
         dirty = true; timer.Stop(); timer.Start();
@@ -32,6 +32,9 @@ partial class PanelWindow
     {
         if (!Flush()) return;
         if (!store.Notes.Contains(n)) store.Notes.Add(n);
+        ResetDraftChoice();
+        fresh = n.Blank ? n : null;
+        lastPaste = null;
         note = n; undo.Clear(); undoImage = false; library = clean = false; drillParent = null;
         if (mini) Mini(); else Build();
         Dirty(false);
@@ -64,7 +67,7 @@ partial class PanelWindow
         if (MessageBox.Show(this, "将永久删除选中的 " + all.Count + " 条记录。其他独立任务和模板会保留。", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (!Flush()) return;
         store.Remove(all);
-        if (all.Contains(note)) { note = new(); store.Notes.Add(note); undo.Clear(); }
+        if (all.Contains(note)) { ResetDraftChoice(); note = new(); store.Notes.Add(note); undo.Clear(); }
         Build();
     }
 }

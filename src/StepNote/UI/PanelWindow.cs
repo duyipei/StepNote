@@ -37,6 +37,8 @@ partial class PanelWindow : Window
         normal = new Rect(Left, Top, Width, Height);
         note = store.Notes.Where(n => !n.Complete && !n.Blank && n.Type != "模板").OrderByDescending(n => n.Id == prefs.Last).ThenByDescending(n => n.Changed).FirstOrDefault() ?? new();
         if (!store.Notes.Contains(note)) store.Notes.Add(note);
+        if (note.Blank) fresh = note;
+        IsVisibleChanged += (_, _) => { if (!IsVisible) CancelAi(); };
         timer.Tick += (_, _) => Flush();
         SourceInitialized += (_, _) =>
         {
@@ -45,7 +47,7 @@ partial class PanelWindow : Window
         };
         Loaded += (_, _) => StartTray();
         Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); };
-        Closing += (_, e) => { closing = true; if (!Flush()) { closing = false; e.Cancel = true; } };
+        Closing += (_, e) => { CancelAi(); closing = true; if (!Flush()) { closing = false; e.Cancel = true; } };
         SizeChanged += (_, _) => Remember(); LocationChanged += (_, _) => Remember();
         
         
@@ -193,6 +195,7 @@ partial class PanelWindow : Window
     IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool handled)
     {
         if ((uint)m == Native.ActivateId && !testing) { Dispatcher.BeginInvoke(new Action(Restore)); handled = true; }
+        if (m == 0x312 && !IsEnabled) { handled = true; return IntPtr.Zero; }
         if (m == 0x312)
         {
             handled = true;
@@ -224,6 +227,7 @@ partial class PanelWindow : Window
 
     void Pass()
     {
+        CancelAi();
         if (!PassKeyRegistered && !passing) { Status("穿透快捷键冲突，请先改键"); return; }
         if (edge) DockEdge();
         if (library) Library();

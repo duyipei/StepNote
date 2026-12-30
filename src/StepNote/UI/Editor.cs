@@ -13,31 +13,40 @@ partial class PanelWindow
         try
         {
             var data = read(); if (data == null) return;
-            if (!library && !mini && target == title)
-            {
-                var text = data.GetData(DataFormats.UnicodeText) as string;
-                if (string.IsNullOrEmpty(text) || text.Contains('\n') || text.Contains('\r') || text.Length > title.MaxLength || Import.Parse(text).Any(x => x.Step))
-                {
-                    target = note.Rows.Count == 1 && note.Rows[0].Text == "" ? editors.GetValueOrDefault(note.Rows[0]) : null;
-                    target?.Focus();
-                }
-            }
-            if (target != null)
-            {
-                if (pasteHandlers.TryGetValue(target, out var paste)) { paste(data); return; }
-                if (data.GetData(DataFormats.UnicodeText) is string str && !target.IsReadOnly)
-                {
-                    if (!target.AcceptsReturn) str = str.Replace("\r", "").Replace('\n', ' ');
-                    if (target.MaxLength > 0) str = str[..Math.Min(str.Length, Math.Max(0, target.MaxLength - target.Text.Length + target.SelectionLength))];
-                    int pos = target.SelectionStart; target.SelectedText = str; target.Select(Math.Min(pos + str.Length, target.Text.Length), 0);
-                }
-                return;
-            }
-            if (mini) Mini();
-            if (note.Rows.Last().Text != "" || note.Rows.Last().Kind == "image") { note.Rows.Add(new()); Render(); }
-            var dest = editors[note.Rows.Last()]; dest.Focus(); pasteHandlers[dest](data);
+            if (AutoAnalyze(target, data)) return;
+            string? source = Ai.Enabled && CanAnalyze && note.Blank && target != title && (target == null || pasteHandlers.ContainsKey(target))
+                ? data.GetData(DataFormats.UnicodeText) as string : null;
+            PasteLocally(target, data);
+            if (!string.IsNullOrWhiteSpace(source) && !note.Blank && note.Rows.All(x => x.Kind != "image"))
+                lastPaste = (note, revision, source);
         }
         catch (Exception ex) { if (testing) throw; Status("粘贴失败：" + ex.Message); }
+    }
+    void PasteLocally(TextBox? target, IDataObject data)
+    {
+        if (!library && !mini && target == title)
+        {
+            var text = data.GetData(DataFormats.UnicodeText) as string;
+            if (string.IsNullOrEmpty(text) || text.Contains('\n') || text.Contains('\r') || text.Length > title.MaxLength || Import.Parse(text).Any(x => x.Step))
+            {
+                target = note.Rows.Count == 1 && note.Rows[0].Text == "" ? editors.GetValueOrDefault(note.Rows[0]) : null;
+                target?.Focus();
+            }
+        }
+        if (target != null)
+        {
+            if (pasteHandlers.TryGetValue(target, out var paste)) { paste(data); return; }
+            if (data.GetData(DataFormats.UnicodeText) is string str && !target.IsReadOnly)
+            {
+                if (!target.AcceptsReturn) str = str.Replace("\r", "").Replace('\n', ' ');
+                if (target.MaxLength > 0) str = str[..Math.Min(str.Length, Math.Max(0, target.MaxLength - target.Text.Length + target.SelectionLength))];
+                int pos = target.SelectionStart; target.SelectedText = str; target.Select(Math.Min(pos + str.Length, target.Text.Length), 0);
+            }
+            return;
+        }
+        if (mini) Mini();
+        if (note.Rows.Last().Text != "" || note.Rows.Last().Kind == "image") { note.Rows.Add(new()); Render(); }
+        var dest = editors[note.Rows.Last()]; dest.Focus(); pasteHandlers[dest](data);
     }
     void Snapshot()
     {
@@ -155,6 +164,18 @@ partial class PanelWindow
                 cb.Unchecked += (_, _) => SyncCheck();
                 if (p.TopStep && !mini && !Drill && !Paragraph && !IsMemo)
                 {
+                    if (Ready && CanAnalyze)
+                    {
+                        var refine = ActionButton("spark", "", "AI 细化这一步", () => OpenAnalysis(p), Strong);
+                        refine.VerticalAlignment = VerticalAlignment.Top;
+                        refine.Padding = new Thickness(2);
+                        refine.Opacity = 0;
+                        void ShowAi() => refine.Opacity = row.IsMouseOver || refine.IsKeyboardFocused ? 1 : 0;
+                        row.MouseEnter += (_, _) => ShowAi();
+                        row.MouseLeave += (_, _) => ShowAi();
+                        refine.IsKeyboardFocusedChanged += (_, _) => ShowAi();
+                        Add(row, refine, Dock.Right);
+                    }
                     int count = ChildCount(p);
                     if (count > 0)
                     {
@@ -472,6 +493,7 @@ partial class PanelWindow
     void PartMenu(Button b, Part p)
     {
         int i = note.Rows.IndexOf(p); var m = Popup(b);
+        if (p.TopStep && CanAnalyze && Ready) Item(m, "AI 细化", () => OpenAnalysis(p));
         if (p.Kind != "image")
         {
             if (!Paragraph) Item(m, p.Step ? "取消步骤标记 / 并入上一段" : "标记为步骤", () => { Snapshot(); p.Kind = p.Step ? "text" : "step"; p.Done = false; Changed(); });
@@ -490,6 +512,14 @@ partial class PanelWindow
     void More(FrameworkElement b)
     {
         var menu = Popup(b);
+        Item(menu, "AI 设置", AiSettings);
+        if (CanAnalyze)
+        {
+            if (Ready && note.AiOriginal == null) Item(menu, "AI 分析", () => OpenAnalysis());
+            if (note.AiOriginal != null) Item(menu, "查看原文", () => OpenAnalysis(original: true));
+            if (note.Previous != null) Item(menu, "恢复上一版", RestoreChecklist);
+            menu.Items.Add(new Separator());
+        }
         Item(menu, "新建步骤    Ctrl + N", NewNote);
         Item(menu, "新建备忘录    Ctrl + M", NewMemo);
         if (!library && !note.Blank) Item(menu, IsMemo ? "复制为步骤草稿" : "复制为备忘录", DuplicateAs);

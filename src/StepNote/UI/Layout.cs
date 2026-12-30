@@ -23,6 +23,7 @@ partial class PanelWindow
     static Border Rounded(UIElement c, Brush color, double r = 10) => new() { Child = c, Background = color, CornerRadius = new CornerRadius(r) };
     void Build()
     {
+        CancelAi();
         if (!Paragraph && !IsMemo && note.Blank && note.Rows.Count == 1) note.Rows[0].Kind = "step";
         changing = true;
         MinWidth = edge ? 0 : mini ? 254 : 288; MinHeight = edge ? 0 : mini ? 175 : 276;
@@ -62,6 +63,8 @@ partial class PanelWindow
         passInfo.TextAlignment = TextAlignment.Center; passInfo.Background = Tint; passInfo.Foreground = Strong; passInfo.Padding = Pad(2, 5);
         Add(root, passInfo, Dock.Top);
         if (library) { LibraryPanel(root); ResizeFrame(); changing = false; Visuals(); return; }
+        aiStrip = new Border { Background = Tint, Padding = Pad(12, 6), Visibility = Visibility.Collapsed };
+        Add(root, aiStrip, Dock.Top);
         Footer(root);
         var inside = new DockPanel { Margin = mini ? new Thickness(6, 5, 6, 4) : new Thickness(11, 13, 11, 7) };
         paper = Rounded(inside, Brushes.Transparent);

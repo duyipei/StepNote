@@ -16,6 +16,13 @@ partial class PanelWindow
         h.MouseLeftButtonDown += (_, e) => { if (e.LeftButton == MouseButtonState.Pressed && !passing) DragMove(); };
         var right = Line();
         if (mini) right.Children.Add(ActionButton("expand", "", "展开全文", Mini, Accent));
+        var ai = ActionButton("spark", "AI", note.AiOriginal == null ? "AI 分析" : "查看原文 · 重新分析",
+            () => OpenAnalysis(original: note.AiOriginal != null), Strong);
+        if (CanAnalyze && (Ready || note.AiOriginal != null))
+        {
+            ai.Background = Tint;
+            right.Children.Add(ai);
+        }
         var toolbar = ActionButton("bar", "", clean ? "显示底部工具栏" : "隐藏底部工具栏", ToggleToolbar, clean ? Accent : Muted);
         if (!mini && !library) right.Children.Add(toolbar);
         right.Children.Add(ActionButton("dock", "", "贴边收纳到屏幕右侧", DockEdge));
@@ -49,7 +56,8 @@ partial class PanelWindow
         void Fit()
         {
             double w = Width;
-            toolbar.Visibility = w >= 365 || clean ? Visibility.Visible : Visibility.Collapsed;
+            ((StackPanel)ai.Content).Children[1].Visibility = w >= 368 ? Visibility.Visible : Visibility.Collapsed;
+            toolbar.Visibility = w >= (ai.Parent == null ? 365 : 430) || (clean && ai.Parent == null) ? Visibility.Visible : Visibility.Collapsed;
             bool tight = w < (mini ? 315 : 360);
             foreach (var button in right.Children.OfType<Button>())
             {

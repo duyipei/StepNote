@@ -402,6 +402,7 @@ partial class PanelWindow
         Check(editing.Text == "" && note.Blank, "Changing reading font preserves undo history");
         SelectTheme(Appearance.FromId("A"));
         Check(prefs.Theme == "A" && !library && !mini, "Reset theme on rebuilt surfaces");
+        await VerifyAi(dir, Check, Capture);
         File.WriteAllLines("verify.log", log);
     }
 }

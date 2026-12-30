@@ -21,6 +21,8 @@ public class Note
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = "";
+    public string? AiOriginal { get; set; }
+    public ChecklistVersion? Previous { get; set; }
     public string Type { get; set; } = "草稿";
     public bool Paragraph { get; set; }
     public double OtherOffset { get; set; }
@@ -57,4 +59,5 @@ public class Prefs
     public string PassKey { get; set; } = "W";
     public bool Pin { get; set; } = true;
     public string Theme { get; set; } = "A";
+    public AiOptions Ai { get; set; } = new();
 }
