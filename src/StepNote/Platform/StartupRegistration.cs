@@ -2,8 +2,7 @@ using Microsoft.Win32;
 namespace StepNote;
 
 /// <summary>
-/// Per-user logon launch via HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
-/// No administrator rights are required; the entry starts the app hidden with --tray.
+/// New registrations use HKCU Run. Also recognize the legacy Startup folder shortcut.
 /// </summary>
 sealed class StartupRegistration : IDisposable
 {
@@ -11,14 +10,16 @@ sealed class StartupRegistration : IDisposable
     public const string ValueName = "StepNote";
     public const string TrayArgument = "--tray";
     readonly RegistryKey key;
+    readonly string? shortcut;
 
     public string ExecutablePath { get; }
     public string Command => $"\"{ExecutablePath}\" {TrayArgument}";
 
-    public StartupRegistration(RegistryKey runKey, string executablePath)
+    public StartupRegistration(RegistryKey runKey, string executablePath, string? startupFolder = null)
     {
         key = runKey ?? throw new ArgumentNullException(nameof(runKey));
         ExecutablePath = Path.GetFullPath(executablePath);
+        if (!string.IsNullOrEmpty(startupFolder)) shortcut = Path.Combine(startupFolder, "StepNote.lnk");
     }
 
     public static StartupRegistration ForCurrentUser()
@@ -26,17 +27,65 @@ sealed class StartupRegistration : IDisposable
         var exe = Environment.ProcessPath ?? throw new InvalidOperationException("无法确定当前程序路径。");
         var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
             ?? throw new InvalidOperationException("无法打开登录启动注册表项。");
-        return new StartupRegistration(runKey, exe);
+        return new StartupRegistration(runKey, exe, Environment.GetFolderPath(Environment.SpecialFolder.Startup));
     }
 
-    public bool HasEntry => key.GetValue(ValueName) is string value && value.Length > 0;
+    public bool HasEntry => key.GetValue(ValueName) is string { Length: > 0 } || ShortcutTarget() != null;
 
-    public bool IsEnabled => key.GetValue(ValueName) is string value && string.Equals(value, Command, StringComparison.OrdinalIgnoreCase);
+    bool Owns(string? path) => string.Equals(path, ExecutablePath, StringComparison.OrdinalIgnoreCase);
+    bool OwnsRun => key.GetValue(ValueName) is string value && string.Equals(value.Trim(), Command, StringComparison.OrdinalIgnoreCase);
+    public bool IsEnabled => OwnsRun || Owns(ShortcutTarget());
+
+    // Never treat a same-named shortcut to an unrelated command as ours.
+    string? ShortcutTarget()
+    {
+        if (shortcut == null || !File.Exists(shortcut)) return null;
+        object? shell = null, link = null;
+        try
+        {
+            shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+            link = ((dynamic)shell).CreateShortcut(shortcut);
+            string path = ((dynamic)link).TargetPath;
+            string args = ((dynamic)link).Arguments;
+            return string.Equals(args.Trim(), TrayArgument, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.GetFileName(path), "StepNote.exe", StringComparison.OrdinalIgnoreCase)
+                ? path : null;
+        }
+        catch (Exception ex) when (ex is COMException or TypeLoadException or MemberAccessException)
+        {
+            throw new InvalidOperationException("无法读取登录启动快捷方式。", ex);
+        }
+        finally
+        {
+            if (link != null && Marshal.IsComObject(link)) Marshal.ReleaseComObject(link);
+            if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell);
+        }
+    }
+
+    public string? OtherCopy()
+    {
+        var path = ParseExecutablePath(key.GetValue(ValueName) as string);
+        if (!Owns(path) && File.Exists(path) && string.Equals(Path.GetFileName(path), "StepNote.exe", StringComparison.OrdinalIgnoreCase))
+            return path;
+        path = ShortcutTarget();
+        return !Owns(path) && File.Exists(path) ? path : null;
+    }
 
     public void SetEnabled(bool enabled)
     {
-        if (enabled) key.SetValue(ValueName, Command, RegistryValueKind.String);
-        else if (key.GetValue(ValueName) != null) key.DeleteValue(ValueName, false);
+        if (!enabled)
+        {
+            if (OwnsRun) key.DeleteValue(ValueName, false);
+            if (Owns(ShortcutTarget())) File.Delete(shortcut!);
+            return;
+        }
+        if (IsEnabled) return;
+        if (OtherCopy() is string other)
+            throw new InvalidOperationException("另一份 StepNote 已配置自启，请先从该副本关闭自启。\n" + other);
+        if (key.GetValue(ValueName) != null && !StaleRun())
+            throw new InvalidOperationException("存在其他同名启动项，未覆盖。");
+        if (Command.Length > 260) throw new InvalidOperationException("程序路径过长，请安装到更短的路径。");
+        key.SetValue(ValueName, Command, RegistryValueKind.String);
     }
 
     /// <summary>
@@ -58,17 +107,20 @@ sealed class StartupRegistration : IDisposable
         return space > 0 ? text[..space] : text;
     }
 
-    /// <summary>
-    /// Rewrites an existing entry after the executable moved. Returns true when it repaired the entry.
-    /// A still-existing target is left alone so launching another copy (for example a portable build)
-    /// cannot silently take over the installed copy's autostart entry.
-    /// </summary>
-    public bool RepairStaleEntry()
+    // Repair only a missing target with the exact format written by StepNote.
+    bool StaleRun()
     {
         if (key.GetValue(ValueName) is not string value) return false;
-        if (string.Equals(value, Command, StringComparison.OrdinalIgnoreCase)) return false;
         var previous = ParseExecutablePath(value);
-        if (previous != null && File.Exists(previous)) return false;
+        return previous != null && !Owns(previous) && Path.IsPathFullyQualified(previous)
+            && string.Equals(Path.GetFileName(previous), "StepNote.exe", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(value.Trim(), $"\"{previous}\" {TrayArgument}", StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(previous);
+    }
+
+    public bool RepairStaleEntry()
+    {
+        if (!StaleRun() || ShortcutTarget() != null || Command.Length > 260) return false;
         key.SetValue(ValueName, Command, RegistryValueKind.String);
         return true;
     }

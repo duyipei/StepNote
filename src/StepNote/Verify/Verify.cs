@@ -17,6 +17,7 @@ partial class PanelWindow
         }
         Capture("blank");
         void Check(bool ok, string msg) { if (!ok) throw new Exception(msg); log.Add("PASS " + msg); }
+        Check(IsVisible && Content == shell && editors.Count > 0, "Deferred tray editor built on first display");
         Check(prefs.Theme == "A" && Appearance.FromId(null).Id == "A" && Appearance.FromId("unknown").Id == "A", "Default and unknown themes use graphite");
         Check(keys!.ShowRegistered && keys.PassRegistered, "Windows hotkey registration (test combinations)");
         foreach (char key in "QW")

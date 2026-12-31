@@ -29,6 +29,8 @@ Windows 10 / 11 x64 · 自带 .NET 运行环境 · 两种版本共用本机笔�
 
 **[安装版](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe)** 适合每天使用。运行 `StepNote-Setup.exe`，安装到当前用户目录，无需管理员权限。**[便携版](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe)** 只有一个 EXE，放到常用目录，双击即可运行。
 
+**想登录后自动启动？** 在安装向导的「Additional tasks」勾选 **Start StepNote in the system tray when I sign in**。首次安装默认不勾选。安装后也可以右键托盘图标切换「开机自动启动」。登录后按 <kbd>Alt</kbd> + <kbd>Q</kbd> 呼出浮窗。[启动延迟与排查](docs/guide.md#登录自启与更新)
+
 <details>
 <summary>安装、升级、卸载与下载校验</summary>
 

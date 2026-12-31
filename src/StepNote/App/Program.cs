@@ -6,14 +6,15 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Installer cleanup: only remove the entry when it still points at this copy.
-        if (args.Contains("--remove-startup"))
+        // The installer can apply the user's choice without starting the UI or opening notes.
+        if (args is ["--enable-startup"] or ["--remove-startup"])
         {
             try
             {
                 using var startup = StartupRegistration.ForCurrentUser();
-                if (startup.IsEnabled) startup.SetEnabled(false);
-                return 0;
+                var enabled = args[0] == "--enable-startup";
+                startup.SetEnabled(enabled);
+                return startup.IsEnabled == enabled ? 0 : 1;
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException)
             {
@@ -41,12 +42,14 @@ static class Program
             store.P.Theme = appearance.Id;
             appearance.Apply();
             var window = new PanelWindow(store, test);
-            if (!test && args.Contains("--tray"))
+            if (test || args.Contains("--tray"))
             {
                 app.MainWindow = window;
                 new WindowInteropHelper(window).EnsureHandle();
-                window.StartTray();
-                return app.Run();
+                window.StartTray(false);
+                if (!test) return app.Run();
+                if (window.Content != null || window.IsVisible)
+                    throw new InvalidOperationException("Tray startup created the editor before first display.");
             }
             if (test)
             {

@@ -63,6 +63,72 @@ public sealed class StartupRegistrationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("\"C:\\Elsewhere\\StepNote.exe\" --tray")]
+    [InlineData("\"C:\\Program Files\\StepNote App\\StepNote.exe\" --custom")]
+    [InlineData("\"C:\\OtherApp.exe\" --tray")]
+    public void Cleanup_preserves_other_commands(string command)
+    {
+        key.SetValue(StartupRegistration.ValueName, command);
+        using var startup = new StartupRegistration(key, ExePath);
+        startup.SetEnabled(false);
+        Assert.Equal(command, key.GetValue(StartupRegistration.ValueName));
+    }
+
+    [Fact]
+    public void Repair_and_enable_do_not_overwrite_a_foreign_registration()
+    {
+        const string foreign = "\"D:\\Old\\OtherApp.exe\" --tray";
+        key.SetValue(StartupRegistration.ValueName, foreign);
+        using var startup = new StartupRegistration(key, ExePath);
+        Assert.False(startup.RepairStaleEntry());
+        Assert.Throws<InvalidOperationException>(() => startup.SetEnabled(true));
+        Assert.Equal(foreign, key.GetValue(StartupRegistration.ValueName));
+    }
+
+    [Theory]
+    [InlineData(true, "--tray")]
+    [InlineData(false, "--tray")]
+    [InlineData(true, "--custom")]
+    public void Legacy_shortcut_is_recognized_only_for_its_owner(bool sameCopy, string args)
+    {
+        var folder = Directory.CreateTempSubdirectory("StepNoteTest-");
+        var link = Path.Combine(folder.FullName, "StepNote.lnk");
+        var exe = Path.Combine(folder.FullName, "StepNote.exe");
+        File.WriteAllBytes(exe, Array.Empty<byte>());
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+            dynamic shortcut = shell.CreateShortcut(link);
+            shortcut.TargetPath = exe;
+            shortcut.Arguments = args;
+            shortcut.Save();
+            using var startup = new StartupRegistration(key, sameCopy ? exe : ExePath, folder.FullName);
+            bool owned = sameCopy && args == "--tray";
+            Assert.Equal(owned, startup.IsEnabled);
+            if (owned)
+            {
+                startup.SetEnabled(true);
+                Assert.Null(key.GetValue(StartupRegistration.ValueName));
+                key.SetValue(StartupRegistration.ValueName, startup.Command);
+            }
+            if (!sameCopy)
+            {
+                Assert.Equal(exe, startup.OtherCopy());
+                Assert.Throws<InvalidOperationException>(() => startup.SetEnabled(true));
+            }
+            startup.SetEnabled(false);
+            Assert.Equal(!owned, File.Exists(link));
+            Assert.Null(key.GetValue(StartupRegistration.ValueName));
+        }
+        finally
+        {
+            File.Delete(link);
+            File.Delete(exe);
+            folder.Delete();
+        }
+    }
+
+    [Theory]
     [InlineData("\"C:\\Program Files\\StepNote\\StepNote.exe\" --tray", "C:\\Program Files\\StepNote\\StepNote.exe")]
     [InlineData("C:\\Tools\\StepNote.exe --tray", "C:\\Tools\\StepNote.exe")]
     [InlineData("\"C:\\StepNote.exe\"", "C:\\StepNote.exe")]

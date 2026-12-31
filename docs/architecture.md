@@ -44,7 +44,7 @@ App ──> UI ──> Core
 
 - `Native.cs`：窗口句柄、点击穿透、跨进程唤回等原生调用。
 - `HotkeyRegistration.cs`：全局快捷键注册与释放。
-- `StartupRegistration.cs`：当前用户登录自启项。`RunKeyPath`、`ValueName`、`TrayArgument` 为常量；`IsEnabled` 仅当启动项精确指向当前可执行文件时为真；`RepairStaleEntry` 只在旧目标文件不存在时修复，避免便携版接管已安装版启动项；`ParseExecutablePath` 兼容手工编辑的历史格式。
+- `StartupRegistration.cs` 统一处理安装器和托盘的自启设置。新注册使用当前用户的 Run 项，同时识别启动文件夹内指向本副本并带 `--tray` 的 StepNote.lnk。关闭或卸载只清理本副本匹配的命令和快捷方式。旧 Run 路径失效时，仅修复 StepNote 写入的命令格式。Windows 是否允许启动仍由系统控制。
 
 - `AiCredentials.cs` 使用 Windows 通用凭据。凭据目标包含配置 ID 和服务协议、完整端点的摘要。
 

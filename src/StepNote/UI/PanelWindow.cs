@@ -99,7 +99,7 @@ partial class PanelWindow : Window
     void CreateTray()
     {
         if (testing || tray != null) return;
-        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupEnabled, SetStartup, OpenStartupFolder, CheckForUpdates, Close);
+        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close);
         try
         {
             // If the exe was moved after the user enabled autostart, point the entry at the new path.
@@ -107,13 +107,12 @@ partial class PanelWindow : Window
             startup.RepairStaleEntry();
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException) { }
-        tray.RefreshStartup();
     }
 
-    bool StartupEnabled()
+    (bool Enabled, string? Other) StartupState()
     {
         using var startup = StartupRegistration.ForCurrentUser();
-        return startup.IsEnabled;
+        return startup.IsEnabled ? (true, null) : (false, startup.OtherCopy());
     }
 
     void SetStartup(bool enabled)
@@ -173,9 +172,12 @@ partial class PanelWindow : Window
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
-    public void StartTray()
+    public void StartTray(bool showEditor = true)
     {
-        if (loaded) return; loaded = true; BindKeys(); Build(); Visuals();
+        if (!loaded) { loaded = true; BindKeys(); }
+        // At sign-in the tray and hotkeys are enough. Defer editor layout and image decoding.
+        if (!showEditor || Content != null) return;
+        Build(); Visuals();
         if (!ShowKeyRegistered || !PassKeyRegistered) Status("热键冲突，请在「设置」改键");
     }
 
@@ -210,6 +212,7 @@ partial class PanelWindow : Window
 
     void Restore()
     {
+        StartTray();
         if (passing) Pass();
         if (edge) DockEdge();
         Show(); WindowState = WindowState.Normal; Activate();

@@ -29,6 +29,8 @@ Windows 10 / 11 x64 · Includes the .NET runtime · Simplified Chinese interface
 
 Choose the **[installer](https://github.com/shark6438/StepNote/releases/latest/download/StepNote-Setup.exe)** for a Start menu entry and optional desktop shortcut. It installs for the current user without administrator rights. Or run the **[portable EXE](https://github.com/shark6438/StepNote/releases/latest/download/StepNote.exe)** from any folder. Both builds use the same notes under your Windows account.
 
+**Want StepNote to start at sign-in?** Under Additional tasks, select **Start StepNote in the system tray when I sign in**. This is off by default on a new installation. You can change it later from the tray menu (开机自动启动). Press <kbd>Alt</kbd> + <kbd>Q</kbd> to open the panel.
+
 <details>
 <summary>Verify a download, upgrade or uninstall</summary>
 
@@ -162,7 +164,7 @@ StepNote suits a particular workflow. Paste unformatted instructions, work throu
 | `Enter` | Add the next step | `Shift + Enter` | New line within a step |
 | `Tab` | Indent a step | `Shift + Tab` | Promote a subtask |
 
-- 开机自动启动 starts the app silently in the tray at sign-in. It uses the current user’s Run key and requires no administrator rights. The tray menu can also open the Startup folder.
+- 开机自动启动 starts the app in the tray at sign-in. If Windows delays or disables it, choose Windows 启动应用设置… to check your Startup apps.
 - 检查更新… checks GitHub for a newer release and offers to open the download page.
 - The minus button hides the panel. Choose 退出 StepNote in the tray menu to quit.
 
