@@ -51,6 +51,7 @@ public class DeadlineWindowTest
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/StepNote;component/UI/Theme.xaml", UriKind.Relative) });
                 Appearance.FromId("A").Apply();
+                SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
 
                 // 0. The very first launch builds the editor for an empty draft, as Program does.
                 var first = NewDataFolder();

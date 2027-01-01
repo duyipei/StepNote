@@ -20,32 +20,47 @@ partial class PanelWindow
         {
             Lead = prefs.Lead,
             Scope = prefs.RemindScope,
-            NotBefore = DateTime.Now.AddMinutes(2)
+            // A reminder is held back briefly so signing in does not interrupt, but never long
+            // enough to swallow a deadline that is about to pass.
+            NotBefore = DateTime.Now.AddSeconds(30)
         };
         lastSweep = DateTime.Today.AddHours(8).AddMinutes(30);
-        if (DateTime.Now >= lastSweep) lastSweep = DateTime.Now.AddMinutes(2);
+        if (DateTime.Now >= lastSweep) lastSweep = DateTime.Now.AddSeconds(30);
         reminderTimer.Tick += (_, _) => ReminderTick();
         reminderTimer.Start();
+        Trace($"started lead={reminders.Lead} scope={reminders.Scope} notes={store.Notes.Count}");
         // Draw the calendar feed once at start so Windows Calendar always sees current deadlines.
         PushCalendar();
     }
 
     void ReminderTick()
     {
+        Trace($"tick reminders={reminders != null} remind={prefs.Remind} notBefore={(reminders?.NotBefore.ToString("HH:mm:ss") ?? "-")}");
         if (reminders == null || !prefs.Remind) return;
         var now = DateTime.Now;
         bool sweep = now >= lastSweep;
         if (sweep) lastSweep = now.Date.AddHours(8).AddMinutes(30) > now ? now.Date.AddHours(8).AddMinutes(30) : now.Date.AddDays(1).AddHours(8).AddMinutes(30);
         var due = reminders.Collect(now, store.Notes.ToList(), sweep);
+        Trace($"  collected={due.Count} notes={store.Notes.Count} notifier={(notifier == null ? "null" : "ok")}");
         if (due.Count == 0) { if (sweep) SaveReminderHistory(); return; }
         foreach (var reminder in due)
         {
-            bool centered = notifier?.Show(reminder.Title, reminder.Body, reminder.NoteId) ?? false;
-            // Without a notifier (verification runs) the reminder still shows in the status line.
-            if (!centered && notifier == null) Status(reminder.Title + " · " + reminder.Body);
+            // The popup is the channel that is always seen, so it carries every reminder. The tray
+            // balloon is only added when the panel itself is hidden, where a second cue helps; two
+            // cues at once just overlap on screen.
+            var noteId = reminder.NoteId;
+            ReminderPopup.Show(reminder.Title, reminder.Body, SaveReminderHistory, () => OpenFromNotice(noteId));
+            Trace($"  popped '{reminder.Title}'");
+            if (!IsVisible) notifier?.Show(reminder.Title, reminder.Body, noteId);
+            Status(reminder.Title + " · " + reminder.Body);
         }
         SaveReminderHistory();
     }
+
+    static readonly object traceLock = new();
+
+    /// <summary>Appends one line to %TEMP%\StepNote-reminders.log so a missing reminder can be traced.</summary>
+    internal static void Trace(string message) => ReminderLog.Write(message);
 
     void SaveReminderHistory()
     {

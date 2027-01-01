@@ -130,7 +130,7 @@ Checklists and single steps can both carry a due date. Click the date line under
 
 **提醒与日历** (Reminders and calendar) brings the deadline into Windows Calendar and Outlook:
 
-- **Reminders**: at the due time, or 10 minutes / 30 minutes / 1 hour / 3 hours / 1 day before. Choose whether a reminder fires once ever or again at each start.
+- **Reminders**: when a deadline is due, StepNote raises its own always-on-top reminder in the bottom-right corner, with 知道了 (Got it) and 打开笔记 (Open note) buttons; the tray balloon is added when the panel is hidden. Choose at the due time, or 10 minutes / 30 minutes / 1 hour / 3 hours / 1 day before, and whether a reminder fires once ever or again at each start.
 - **复制全部截止日期** (Copy all deadlines): standard calendar data that pastes into **Windows Calendar** / Outlook as appointments.
 - **导出 .ics 文件** (Export .ics): double-click to import, or import into any calendar app. The app also keeps a current copy at `%LOCALAPPDATA%\StepNote\StepNote-截止日期.ics`.
 
