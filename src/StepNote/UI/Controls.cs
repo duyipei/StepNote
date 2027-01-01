@@ -65,6 +65,8 @@ partial class PanelWindow
             "grip" => "M9 5H9.1 M15 5H15.1 M9 12H9.1 M15 12H15.1 M9 19H9.1 M15 19H15.1",
             "paste" => "M9 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H15 M10 3H14Q15 3 15 4V7H9V4Q9 3 10 3Z M9 12H15 M9 16H13",
             "star" => "M12 3L15 9 22 10 17 15 18 22 12 19 6 22 7 15 2 10 9 9Z",
+            "calendar" => "M4 6.5H20Q21.5 6.5 21.5 8V19Q21.5 20.5 20 20.5H4Q2.5 20.5 2.5 19V8Q2.5 6.5 4 6.5Z M2.5 11H21.5 M8 3.5V8 M16 3.5V8 M7 15H9 M12 15H14",
+            "clock" => "M12 3.5A8.5 8.5 0 1 1 11.99 3.5 M12 7.5V12L15 14",
             _ => throw new ArgumentException("Unknown icon", nameof(key))
         };
         var stroke = new System.Windows.Shapes.Path

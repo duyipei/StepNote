@@ -14,6 +14,10 @@ partial class PanelWindow : Window
     TrayIcon? tray;
     HotkeyRegistration? keys;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(420) };
+    ReminderEngine? reminders;
+    Notifier? notifier;
+    readonly DispatcherTimer reminderTimer = new() { Interval = TimeSpan.FromSeconds(20) };
+    DateTime lastSweep = DateTime.MinValue;
 
     bool ShowKeyRegistered => keys?.ShowRegistered == true;
     bool PassKeyRegistered => keys?.PassRegistered == true;
@@ -46,7 +50,7 @@ partial class PanelWindow : Window
             if (!test) CreateTray();
         };
         Loaded += (_, _) => StartTray();
-        Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); };
+        Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); notifier?.Dispose(); };
         Closing += (_, e) => { CancelAi(); closing = true; if (!Flush()) { closing = false; e.Cancel = true; } };
         SizeChanged += (_, _) => Remember(); LocationChanged += (_, _) => Remember();
         
@@ -99,7 +103,9 @@ partial class PanelWindow : Window
     void CreateTray()
     {
         if (testing || tray != null) return;
-        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close);
+        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close, () => { Restore(); ReminderSettings(); });
+        notifier = new Notifier(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), OpenFromNotice);
+        StartReminders();
         try
         {
             // If the exe was moved after the user enabled autostart, point the entry at the new path.
@@ -175,6 +181,7 @@ partial class PanelWindow : Window
     public void StartTray(bool showEditor = true)
     {
         if (!loaded) { loaded = true; BindKeys(); }
+        if (reminders != null) RefreshTrayText();
         // At sign-in the tray and hotkeys are enough. Defer editor layout and image decoding.
         if (!showEditor || Content != null) return;
         Build(); Visuals();

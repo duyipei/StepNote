@@ -18,6 +18,7 @@ partial class PanelWindow
             if (note.Type != "模板" && !note.Blank) prefs.Last = note.Id;
             store.Save(); dirty = false;
             if (!mini && !passing) Status(note.Type + " · 已保存");
+            RefreshStepHint();
             return true;
         }
         catch (Exception ex)

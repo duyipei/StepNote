@@ -14,6 +14,10 @@ partial class PanelWindow
     ProgressBar progress = new();
     UniformGrid milestones = new();
     TextBlock titleHint = new();
+    Border dueChip = new();
+    TextBlock dueChipText = new();
+    readonly Dictionary<Part, TextBlock> stepDueText = new();
+    readonly List<Border> stepDueChips = new();
     ScrollViewer scroll = new();
     FrameworkElement? welcome;
     StepRows rows = new();
@@ -24,6 +28,7 @@ partial class PanelWindow
     void Build()
     {
         CancelAi();
+        StartDueTicker();
         if (!Paragraph && !IsMemo && note.Blank && note.Rows.Count == 1) note.Rows[0].Kind = "step";
         changing = true;
         MinWidth = edge ? 0 : mini ? 254 : 288; MinHeight = edge ? 0 : mini ? 175 : 276;
@@ -74,6 +79,9 @@ partial class PanelWindow
         {
             var bar = new DockPanel();
             Add(bar, ActionButton("left", "返回", "返回主列表  Esc", () => LeaveDrill(), Strong), Dock.Left);
+            var dueButton = ActionButton("clock", "", "设置截止日期", () => { }, Muted);
+            dueButton.Click += (_, _) => DueMenu(dueButton, note);
+            Add(bar, dueButton, Dock.Right);
             bar.Children.Add(Txt(drillParent!.Text.Trim() is { Length: > 0 } name ? name : "未命名步骤", 12, true, Body));
             var crumb = Rounded(bar, Soft, 8);
             crumb.Margin = new Thickness(9, 2, 9, 4);
@@ -83,6 +91,20 @@ partial class PanelWindow
         Add(inside, countLine, Dock.Top);
         counter = Txt("", 12, false, Muted);
         Add(countLine, counter, Dock.Right);
+        // The deadline sits on the progress line, under the title, so the title itself stays
+        // exactly as it was and a long title never has to compete with the chip.
+        dueChipText = Txt("", 11.5, true, Strong);
+        dueChipText.Margin = new Thickness(0);
+        dueChip = Rounded(Line(DrawIcon("calendar", Body, 12), Spaced(dueChipText, 4)), Soft, 6);
+        dueChip.Padding = new Thickness(6, 0, 6, 0);
+        dueChip.Margin = new Thickness(0, 0, 8, 0);
+        dueChip.VerticalAlignment = VerticalAlignment.Center;
+        dueChip.Cursor = Cursors.Hand;
+        dueChip.MouseLeftButtonUp += (_, e) => { e.Handled = true; DueMenu(dueChip, note); };
+        Add(countLine, dueChip, Dock.Left);
+        // The first open never passes through UpdateCount, so the chip starts from the note's
+        // current deadline instead of lingering from the previous build.
+        RefreshDue();
         progress = new()
         {
             Minimum = 0, Style = Look("Progress"), Margin = new Thickness(0, 0, 12, 0),
@@ -105,6 +127,7 @@ partial class PanelWindow
         changing = false; Visuals();
         Render();
     }
+    /// <summary>Title editor with its resting label, plus the step navigator on the right.</summary>
     void TitleBar(DockPanel inside)
     {
         var top = new DockPanel { Margin = new Thickness(6, 0, 9, 5) };
@@ -142,6 +165,11 @@ partial class PanelWindow
         RefreshTitle();
         top.Children.Add(grid);
     }
+    static TextBlock Spaced(TextBlock text, double left)
+    {
+        text.Margin = new Thickness(left, 0, 0, 0);
+        return text;
+    }
 
     void RefreshTitle()
     {
@@ -177,6 +205,7 @@ partial class PanelWindow
         counter.Foreground = count == total ? Success : Muted;
         RefreshMilestones(total);
         counter.Text = Drill ? $"子步骤 {count}/{total}" : total == 0 ? "自由笔记" : $"已完成 {count}/{total}";
+        RefreshDue();
         RefreshNavigation();
     }
     void Status(string message)

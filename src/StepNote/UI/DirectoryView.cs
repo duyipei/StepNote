@@ -90,6 +90,8 @@ partial class PanelWindow
             firstResult = null;
             list.Children.Clear(); marked.Clear(); Selection(); view.ScrollToHome();
             var items = store.Notes.Where(n => !n.Blank && (n.Type == "备忘录") == memoTab && (n.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || n.Rows.Any(p => p.Kind != "image" && p.Text.Contains(query, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(n => n.Changed).ToList();
+            // Open notes with a deadline float above the recency groups so the next thing to do comes first.
+            if (!memoTab) items = items.OrderBy(n => n.Due.HasValue && n.Type != "模板" && !n.Complete ? 0 : 1).ThenBy(n => n.Due).ThenByDescending(n => n.Changed).ToList();
             empty.Children.Clear();
             if (items.Count == 0)
             {
@@ -102,9 +104,11 @@ partial class PanelWindow
                 void Fit() { art.Visibility = surface.ActualHeight < 211 ? Visibility.Collapsed : Visibility.Visible; sub.Visibility = surface.ActualHeight < 120 ? Visibility.Collapsed : Visibility.Visible; start.Visibility = surface.ActualHeight < 98 ? Visibility.Collapsed : Visibility.Visible; }
                 fit = Fit; Fit(); return;
             }
-            foreach (var cat in memoTab ? new[] { "置顶", "最近编辑" } : new[] { "进行中", "收藏模板", "历史草稿", "执行记录" })
+            foreach (var cat in memoTab ? new[] { "接下来", "置顶", "最近编辑" } : new[] { "接下来", "进行中", "收藏模板", "历史草稿", "执行记录" })
             {
                 var group = items.Where(x => (memoTab ? (x.Pinned ? "置顶" : "最近编辑") : x.Type == "模板" ? "收藏模板" : x.Type == "草稿" ? "历史草稿" : x.Complete ? "执行记录" : "进行中") == cat).ToList();
+                // "接下来" leads with the nearest deadline; the recency groups keep every open note.
+                if (cat == "接下来") group = group.Where(x => x.Due.HasValue).OrderBy(x => x.Due).ToList();
                 if (group.Count == 0) continue;
                 var heading = Line(Txt(cat, 12, true, Muted));
                 var total = Txt(group.Count.ToString(), 11, true, Muted);
@@ -132,6 +136,8 @@ partial class PanelWindow
                         var menu = Popup(row);
                         Item(menu, "打开", () => Open(x));
                         if (memoTab) Item(menu, x.Pinned ? "取消置顶" : "置顶备忘录", () => { x.Pinned = !x.Pinned; store.Save(x); Fill(); });
+                        else Item(menu, x.Due.HasValue ? "修改截止日期…" : "设置截止日期…", () => DueDialogFor(x));
+                        if (!memoTab && x.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(x, null));
                         Item(menu, memoTab ? "复制为步骤草稿" : "复制为备忘录", () => { Open(x); if (note == x) DuplicateAs(); });
                         menu.Items.Add(new Separator()); Item(menu, "删除", () => Clear(new[] { x })); menu.IsOpen = true;
                     });
@@ -171,6 +177,20 @@ partial class PanelWindow
                     var time = Txt(when, 12, false, Muted);
                     time.Margin = new Thickness(0, 0, 10, 0);
                     Add(meta, time, Dock.Left);
+                    if (!memoTab && x.Due is { } deadline)
+                    {
+                        bool late = x.Overdue;
+                        var dueLabel = Txt((late ? "逾期 " : "") + Deadlines.When(deadline, DateTime.Today) + " " + deadline.ToString("HH:mm"), 11.5, true, late ? Tone("Danger") : Strong);
+                        var chip = Rounded(Line(DrawIcon("calendar", late ? Tone("Danger") : Body, 11), Spaced(dueLabel, 3)), late ? Tint : Soft, 6);
+                        chip.Padding = new Thickness(6, 0, 6, 0);
+                        chip.Margin = new Thickness(0, 0, 10, 0);
+                        chip.VerticalAlignment = VerticalAlignment.Center;
+                        chip.Cursor = Cursors.Hand;
+                        chip.ToolTip = Deadlines.Describe(deadline, DateTime.Now) + "\n点击修改截止日期";
+                        System.Windows.Automation.AutomationProperties.SetName(chip, "截止 " + dueLabel.Text);
+                        chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; DueDialogFor(x); };
+                        Add(meta, chip, Dock.Left);
+                    }
                     meta.Children.Add(SearchText(detail, query, false));
                     label.Children.Add(meta);
                     var open = Btn("", () => Open(x));

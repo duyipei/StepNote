@@ -9,12 +9,16 @@ public class Part
     public int Level { get; set; }
     public string? Raw { get; set; }
     public List<Part>? Original { get; set; }
-    public Part Clone(bool progress) => new Part(Text, Kind) { Language = Language, Raw = Raw, Level = Level, Done = progress && Done, Original = Original?.Select(r => r.Clone(progress)).ToList() };
+    // Deadline on a single step, retired as soon as the step is checked off.
+    public DateTime? Due { get; set; }
+    public bool DueDone { get; set; }
+    public Part Clone(bool progress) => new Part(Text, Kind) { Language = Language, Raw = Raw, Level = Level, Done = progress && Done, Original = Original?.Select(r => r.Clone(progress)).ToList(), Due = Due, DueDone = progress && DueDone };
     public Part() { }
     public Part(string t, string k = "text") { Text = t; Kind = k; }
     public bool Step => Kind == "step";
     public bool ChildStep => Step && Level > 0;
     public bool TopStep => Step && Level <= 0;
+    public bool StepOpen => Due.HasValue && !DueDone && !Done;
 }
 
 public class Note
@@ -31,6 +35,7 @@ public class Note
     public bool Pinned { get; set; }
     public string Source { get; set; } = "";
     public DateTime Changed { get; set; } = DateTime.Now;
+    public DateTime? Due { get; set; }
     public List<Part> Rows { get; set; } = new() { new() };
     public int Index { get; set; }
     public int ChildIndex { get; set; }
@@ -41,9 +46,13 @@ public class Note
     public int SubTotal => Rows.Sum(x => x.Original?.Count(p => p.ChildStep) ?? (x.ChildStep ? 1 : 0));
     public int SubCount => Rows.Sum(x => x.Original?.Count(p => p.ChildStep && p.Done) ?? (x.ChildStep && x.Done ? 1 : 0));
     public bool Complete => Finished || (Total > 0 && Total == Count);
+    public bool Overdue => Due is { } due && !Complete && due < DateTime.Now;
+    // A step deadline only matters while its note is still open.
+    public IEnumerable<Part> OpenSteps => Complete ? Enumerable.Empty<Part>() : Rows.Where(r => r.StepOpen);
+    public IEnumerable<Part> LateSteps => OpenSteps.Where(p => p.Due < DateTime.Now);
     public string Label => Title.Trim().Length > 0 ? Title.Trim() : new string((Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim().Length > 0)?.Text.Trim() ?? "新草稿").Take(28).ToArray());
     public bool Blank => Title == "" && Rows.All(r => r.Text == "");
-    public Note Copy(string type) => new() { Title = Label, Type = type, Source = type == "任务" ? Id : "", Paragraph = type != "备忘录" && Paragraph, Rows = Rows.Select(r => r.Clone(false)).ToList() };
+    public Note Copy(string type) => new() { Title = Label, Type = type, Source = type == "任务" ? Id : "", Paragraph = type != "备忘录" && Paragraph, Due = type == "备忘录" ? null : Due, Rows = Rows.Select(r => r.Clone(false)).ToList() };
 }
 
 public class Prefs
@@ -59,5 +68,11 @@ public class Prefs
     public string PassKey { get; set; } = "W";
     public bool Pin { get; set; } = true;
     public string Theme { get; set; } = "A";
+    public bool Remind { get; set; } = true;
+    // Minutes before a deadline for the built-in reminder: 0, 10, 30, 60, 180 or 1440.
+    public int Lead { get; set; } = 60;
+    // "remembered" keeps shown reminders across restarts; "session" re-arms them at each start.
+    public string RemindScope { get; set; } = "remembered";
+    public List<string> Raised { get; set; } = new();
     public AiOptions Ai { get; set; } = new();
 }

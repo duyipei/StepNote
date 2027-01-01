@@ -11,12 +11,13 @@ sealed class TrayIcon : IDisposable
 
     public TrayIcon(
         Action restore, Action showKeys, Func<(bool Enabled, string? Other)> startupState, Action<bool> setStartup,
-        Action openStartupFolder, Action checkUpdates, Action exit)
+        Action openStartupFolder, Action checkUpdates, Action exit, Action? reminderSettings = null)
     {
         this.startupState = startupState;
         menu = new Forms.ContextMenuStrip();
         menu.Items.Add("显示并解除穿透", null, (_, _) => restore());
         menu.Items.Add("快捷键设置", null, (_, _) => showKeys());
+        if (reminderSettings != null) menu.Items.Add("提醒与日历…", null, (_, _) => reminderSettings());
         startupItem = new Forms.ToolStripMenuItem("开机自动启动");
         startupItem.Click += (_, _) => setStartup(!startupItem.Checked);
         menu.Items.Add(startupItem);
@@ -59,6 +60,12 @@ sealed class TrayIcon : IDisposable
             startupItem.Checked = false;
             startupItem.Enabled = false;
         }
+    }
+
+    /// <summary>Updates the tooltip; the shell accepts at most 127 characters.</summary>
+    public void SetText(string text)
+    {
+        try { icon.Text = text.Length > 127 ? text[..127] : text; } catch (ArgumentException) { }
     }
 
     public void Dispose()

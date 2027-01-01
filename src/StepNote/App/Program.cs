@@ -23,6 +23,7 @@ static class Program
         }
         bool test = args.Contains("--verify");
         string dir = test ? AppPaths.VerificationDataDirectory() : AppPaths.DataDirectory;
+        AppPaths.Use(dir);
         using var mutex = new System.Threading.Mutex(true, @"Local\StepNote." + Environment.UserName + (test ? Guid.NewGuid().ToString() : ""), out bool first);
         if (!first)
         {

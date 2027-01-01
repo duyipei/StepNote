@@ -124,6 +124,16 @@ This example uses a simulated response. StepNote filters exact duplicates locall
 
 **Keep a screenshot or a quick note.** Press <kbd>Ctrl</kbd> + <kbd>M</kbd> for a memo. Pin it or search by title and content. Press Enter to open the first match. [Code example](docs/assets/code.png) · [Memo library](docs/assets/memos.png)
 
+### Add a due date and get reminded
+
+Checklists and single steps can both carry a due date. Click the date line under the title, or use **… → 设置截止日期** (Set due date) for presets such as today 18:00, tomorrow 09:00 or next Monday 09:00 — or type a phrase like `3月5日 18:00` or `明天下午3点`. Before the deadline, StepNote posts a Windows notification; clicking it reopens that checklist. The library lists notes with a deadline first, nearest first.
+
+**提醒与日历** (Reminders and calendar) brings the deadline into Windows Calendar and Outlook:
+
+- **Reminders**: at the due time, or 10 minutes / 30 minutes / 1 hour / 3 hours / 1 day before. Choose whether a reminder fires once ever or again at each start.
+- **复制全部截止日期** (Copy all deadlines): standard calendar data that pastes into **Windows Calendar** / Outlook as appointments.
+- **导出 .ics 文件** (Export .ics): double-click to import, or import into any calendar app. The app also keeps a current copy at `%LOCALAPPDATA%\StepNote\StepNote-截止日期.ics`.
+
 ### Keep one step visible or tuck it away
 
 Choose 极简 (Compact) for the current step. Click the top bar’s right arrow to dock at the screen edge. Click the edge tab to expand or drag it back into your workspace. Pick a theme under **… → 切换主题**. Your choice persists across restarts.

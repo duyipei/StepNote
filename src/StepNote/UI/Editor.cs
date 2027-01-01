@@ -74,6 +74,7 @@ partial class PanelWindow
         ScanParagraphs();
         var offset = note.Offset;
         rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear(); childBadges.Clear();
+        stepDueText.Clear(); stepDueChips.Clear();
         if (note.Rows.Count == 0) note.Rows.Add(new());
         int start = 0, end = note.Rows.Count;
         if (Drill)
@@ -143,6 +144,8 @@ partial class PanelWindow
                 void SyncCheck()
                 {
                     p.Done = cb.IsChecked == true;
+                    // Checking a step off retires its deadline; unchecking brings it back.
+                    p.DueDone = p.Done;
                     cb.ToolTip = p.Done ? "标记未完成" : "标记完成";
                     note.Finished = false;
                     note.Index = note.Rows.IndexOf(p);
@@ -333,6 +336,7 @@ partial class PanelWindow
             }
             pasteHandlers[box] = Paste;
             var grid = new Grid(); grid.Children.Add(box); row.Children.Add(grid);
+            if (p.Step && !Paragraph && !mini && p.Due is { } stepDue) grid.Children.Add(StepDueChip(p, stepDue));
             if (language != "")
             {
                 row.Margin = new Thickness(9, 0, 9, 5);
@@ -494,6 +498,11 @@ partial class PanelWindow
     {
         int i = note.Rows.IndexOf(p); var m = Popup(b);
         if (p.TopStep && CanAnalyze && Ready) Item(m, "AI 细化", () => OpenAnalysis(p));
+        if (p.Step)
+        {
+            Item(m, p.Due is { } planned ? "步骤截止： " + planned.ToString("M月d日 HH:mm") : "设置步骤截止时间…", () => QuickStepDue(p));
+            if (p.Due.HasValue) Item(m, "清除步骤截止时间", () => { Snapshot(); p.Due = null; p.DueDone = false; Changed(); Flush(); });
+        }
         if (p.Kind != "image")
         {
             if (!Paragraph) Item(m, p.Step ? "取消步骤标记 / 并入上一段" : "标记为步骤", () => { Snapshot(); p.Kind = p.Step ? "text" : "step"; p.Done = false; Changed(); });
@@ -522,6 +531,13 @@ partial class PanelWindow
         }
         Item(menu, "新建步骤    Ctrl + N", NewNote);
         Item(menu, "新建备忘录    Ctrl + M", NewMemo);
+        if (!library)
+        {
+            menu.Items.Add(new Separator());
+            Item(menu, note.Due.HasValue ? "修改截止日期…" : "设置截止日期…", () => DueMenu(b, note));
+            if (note.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(note, null));
+            Item(menu, "提醒与日历…", ReminderSettings);
+        }
         if (!library && !note.Blank) Item(menu, IsMemo ? "复制为步骤草稿" : "复制为备忘录", DuplicateAs);
         menu.Items.Add(new Separator());
         Item(menu, "切换主题    " + Appearance.FromId(prefs.Theme).Name, () =>
