@@ -19,6 +19,10 @@
 <InternalsVisibleTo Include="StepNote.Tests" />
 </ItemGroup>
 <ItemGroup>
+<!-- The reminder window shows the program icon, so the bitmap rides inside the assembly. -->
+<Resource Include="StepNote.ico" />
+</ItemGroup>
+<ItemGroup>
 <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
 <PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
 <PackageReference Include="Markdig" Version="0.41.3" />

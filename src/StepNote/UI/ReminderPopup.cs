@@ -61,16 +61,7 @@ static class ReminderPopup
 
         var stack = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
         var head = new DockPanel();
-        var mark = new Border
-        {
-            Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Background = accent,
-            Child = new TextBlock
-            {
-                Text = "!", Foreground = onAccent, FontWeight = FontWeights.Bold, FontSize = 15,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            },
-            Margin = new Thickness(0, 0, 10, 0)
-        };
+        var mark = new Border { Margin = new Thickness(0, 0, 10, 0), Child = Mark(26) };
         head.Children.Add(mark);
         var heading = new TextBlock
         {
@@ -128,12 +119,85 @@ static class ReminderPopup
         window.Show();
         window.Activate();
         Trace($"popup shown '{title}' {body}");
+        SavePreview(window);
+    }
+
+    /// <summary>
+    /// Renders the popup to %TEMP%\StepNote-popup.png so the window can be checked without racing
+    /// the desktop. It costs one frame at reminder time and never throws.
+    /// </summary>
+    static void SavePreview(Window window)
+    {
+        try
+        {
+            window.UpdateLayout();
+            var dpi = VisualTreeHelper.GetDpi(window);
+            int width = (int)Math.Ceiling(Math.Max(1, window.ActualWidth) * dpi.DpiScaleX);
+            int height = (int)Math.Ceiling(Math.Max(1, window.ActualHeight) * dpi.DpiScaleY);
+            var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(Path.Combine(Path.GetTempPath(), "StepNote-popup.png"));
+            encoder.Save(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException or ArgumentException)
+        {
+        }
     }
 
     static void Trace(string message) => ReminderLog.Write(message);
 
     /// <summary>
-    /// Right side of the work area, above the taskbar. The tray balloons appear bottom-right, so the
+    /// The program icon for the reminder header: the executable's own icon, decoded the same way
+    /// the tray icon is, so the window shows the real StepNote mark instead of a placeholder.
+    /// </summary>
+    public static BitmapSource? MarkSource()
+    {
+        try
+        {
+            var path = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(path)) return null;
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+            if (icon == null) return null;
+            using var bitmap = icon.ToBitmap();
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            stream.Seek(0, SeekOrigin.Begin);
+            var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            return decoder.Frames[0];
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException
+            or InvalidOperationException or ExternalException or FileFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The header mark, falling back to a plain badge only if the icon cannot be read.</summary>
+    static FrameworkElement Mark(double size = 30) => MarkCore(size);
+
+    internal static FrameworkElement MarkForTest(double size) => MarkCore(size);
+
+    static FrameworkElement MarkCore(double size)
+    {
+        if (MarkSource() is { } source)
+            return new Image { Width = size, Height = size, Stretch = Stretch.Uniform, Source = source };
+        var accent = (Brush)Application.Current.FindResource("Accent");
+        var onAccent = (Brush)Application.Current.FindResource("OnAccent");
+        var badge = new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(7), Background = accent,
+            Child = new TextBlock
+            {
+                Text = "!", Foreground = onAccent, FontWeight = FontWeights.Bold, FontSize = 15,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        return badge;
+    }
+
+    /// <summary>Bottom-right of the work area, above the taskbar. The tray balloons appear bottom-right, so the
     /// popup sits a little higher to stay clear of them.
     /// </summary>
     static void Place(Window window)
