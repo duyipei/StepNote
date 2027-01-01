@@ -85,9 +85,14 @@ static class ReminderPopup
         };
         stack.Children.Add(hint);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0)
+        };
         var dismiss = MakeButton("知道了", soft, ink, () => { acknowledge(); window.Close(); });
-        dismiss.Margin = new Thickness(0, 0, 8, 0);
+        dismiss.Margin = new Thickness(0, 0, 10, 0);
         buttons.Children.Add(dismiss);
         var go = MakeButton("打开笔记", accent, onAccent, () => { acknowledge(); window.Close(); openNote(); });
         buttons.Children.Add(go);
@@ -220,11 +225,20 @@ static class ReminderPopup
     {
         var button = new Button
         {
-            Content = text,
+            Content = new TextBlock
+            {
+                Text = text,
+                FontSize = 13,
+                Foreground = foreground,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            },
             Background = background,
             Foreground = foreground,
             BorderThickness = new Thickness(0),
-            Padding = new Thickness(14, 7, 14, 7),
+            Padding = new Thickness(16, 7, 16, 7),
+            MinWidth = 78,
+            MinHeight = 32,
             FontSize = 13,
             Cursor = Cursors.Hand,
             Template = ButtonTemplate(background)
@@ -238,9 +252,11 @@ static class ReminderPopup
         var border = new FrameworkElementFactory(typeof(Border));
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
         border.SetValue(Border.BackgroundProperty, background);
+        // The padding lives on the presenter, otherwise the text runs into the rounded edge.
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
         presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        presenter.SetValue(ContentPresenter.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
         border.AppendChild(presenter);
         return new ControlTemplate(typeof(Button)) { VisualTree = border };
     }
