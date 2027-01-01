@@ -25,8 +25,14 @@ partial class PanelWindow
         var leadRow = new DockPanel { Margin = new Thickness(0, 2, 0, 10) };
         p.Children.Add(leadRow);
         Add(leadRow, Txt("提前提醒", 13), Dock.Left);
-        var leads = new[] { 0, 10, 30, 60, 180, 1440 };
-        var leadLabels = leads.Select(m => m == 0 ? "到点时提醒" : m == 1440 ? "提前 1 天" : m < 60 ? $"提前 {m} 分钟" : $"提前 {m / 60} 小时").ToList();
+        // Leads reach a week out so a deadline months away can still give notice in useful time.
+        var leads = new[] { 0, 10, 30, 60, 180, 1440, 4320, 10080 };
+        var leadLabels = leads.Select(m => m == 0 ? "到点时提醒"
+            : m % 1440 == 0 && m / 1440 == 7 ? "提前 1 周"
+            : m % 1440 == 0 && m / 1440 == 3 ? "提前 3 天"
+            : m == 1440 ? "提前 1 天"
+            : m < 60 ? $"提前 {m} 分钟"
+            : $"提前 {m / 60} 小时").ToList();
         var lead = new ComboBox
         {
             Width = 128, HorizontalAlignment = HorizontalAlignment.Right, Height = 28,

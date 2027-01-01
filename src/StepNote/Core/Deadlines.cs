@@ -148,8 +148,18 @@ static class Deadlines
             }
             if ((time = Regex.Match(lower, @"^(\d{1,2})[/月](\d{1,2})日?([\d:]{0,5})$")).Success)
             {
+                // A month/day without a year means the next time that date comes round: typing
+                // "3月5日" in December must not produce a date eleven months in the past.
                 date = new DateTime(now.Year, int.Parse(time.Groups[1].Value), int.Parse(time.Groups[2].Value));
-                return time.Groups[3].Value.Length == 0 ? date.Add(DefaultTimeOfDay) : At(date, time.Groups[3].Value);
+                var when = time.Groups[3].Value.Length == 0 ? date.Add(DefaultTimeOfDay) : At(date, time.Groups[3].Value);
+                if (when < now.Date)
+                {
+                    var nextYear = new DateTime(now.Year + 1, date.Month, date.Day);
+                    when = time.Groups[3].Value.Length == 0
+                        ? nextYear.Add(DefaultTimeOfDay)
+                        : At(nextYear, time.Groups[3].Value);
+                }
+                return when;
             }
             if ((time = Regex.Match(lower, @"^(\d{1,2})(?::(\d{1,2}))?$")).Success)
             {

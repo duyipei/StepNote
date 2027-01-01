@@ -56,8 +56,11 @@ partial class PanelWindow
         Preset("明天 18:00", now.Date.AddDays(1).AddHours(18));
         Preset("3 天后 18:00", now.Date.AddDays(3).AddHours(18));
         Preset("下周一 09:00", NextMonday(now).AddHours(9));
+        Preset("下月 1 号 09:00", new DateTime(now.Year, now.Month, 1).AddMonths(1).AddHours(9));
         menu.Items.Add(new Separator());
-        Item(menu, "按时间填写…", () => DueDialog(n));
+        // Named for what it does: the presets above only cover the next few days, and this is the
+        // way to pick any date and time, including months or years ahead.
+        Item(menu, "选择日期和时间…（可跨月、跨年）", () => DueDialog(n));
         if (n.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(n, null));
         menu.Items.Add(new Separator());
         Item(menu, "提醒与日历设置…", ReminderSettings);
@@ -74,7 +77,7 @@ partial class PanelWindow
     {
         var dialog = new Window
         {
-            Title = "StepNote · 截止日期", Owner = this, Width = 350, SizeToContent = SizeToContent.Height,
+            Title = "StepNote · 截止日期", Owner = this, Width = 400, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = Paper, FontFamily = FontFamily, UseLayoutRounding = true
         };
@@ -86,12 +89,32 @@ partial class PanelWindow
         caption.TextWrapping = TextWrapping.Wrap;
         p.Children.Add(caption);
         var start = n.Due ?? (DateTime.Now < DateTime.Today.AddHours(18) ? DateTime.Today.AddHours(18) : DateTime.Today.AddDays(1).AddHours(9));
+        // Jump straight to any month instead of paging the calendar one month at a time.
+        var monthRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 9) };
+        p.Children.Add(monthRow);
         var date = new DatePicker
         {
             SelectedDate = start.Date, Width = 188, Height = 30, FontSize = 13,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         System.Windows.Automation.AutomationProperties.SetName(date, "截止日期");
+        var months = DateTime.Now.Date;
+        foreach (var day in MonthJumps(months))
+        {
+            bool sameMonth = day.Year == months.Year && day.Month == months.Month;
+            bool nextYearOnly = day.Month == 1 && day.Year == months.Year + 1;
+            var label = nextYearOnly ? $"{day.Year} 年" : sameMonth ? "本月" : $"{day.Month} 月";
+            var target = day;
+            var jump = Btn(label, () => date.SelectedDate = DefaultDayForMonth(target, DateTime.Now));
+            jump.FontSize = 12;
+            jump.Padding = new Thickness(9, 4, 9, 4);
+            jump.Margin = new Thickness(0, 0, 5, 5);
+            jump.Foreground = Strong;
+            jump.Background = Soft;
+            System.Windows.Automation.AutomationProperties.SetName(jump,
+                nextYearOnly ? "跳转到明年" : "跳转到 " + day.ToString("yyyy年M月"));
+            monthRow.Children.Add(jump);
+        }
         p.Children.Add(date);
         var timeRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         p.Children.Add(timeRow);
@@ -197,6 +220,26 @@ partial class PanelWindow
     static DateTime Combine(DateTime day, string? hour, string? minute) =>
         new(day.Year, day.Month, day.Day, int.TryParse(hour, out var h) ? h : 18, int.TryParse(minute, out var m) ? m : 0, 0);
 
+    /// <summary>
+    /// The months the dialog offers as one-click jumps: this month plus the next eleven, then the
+    /// following year. Pure so the set can be checked without opening the window.
+    /// </summary>
+    public static IReadOnlyList<DateTime> MonthJumps(DateTime today) =>
+        Enumerable.Range(0, 12)
+            .Select(i => new DateTime(today.Year, today.Month, 1).AddMonths(i))
+            .Append(new DateTime(today.Year + 1, 1, 1))
+            .ToList();
+
+    /// <summary>
+    /// The day a month jump should land on: keep today's day number when that month is long enough,
+    /// otherwise its last day, so the 31st does not overflow into the following month.
+    /// </summary>
+    public static DateTime DefaultDayForMonth(DateTime month, DateTime today)
+    {
+        int day = Math.Min(today.Day, DateTime.DaysInMonth(month.Year, month.Month));
+        return new DateTime(month.Year, month.Month, day);
+    }
+
     /// <summary>Writes the deadline, saves both the note and the calendar feed, then redraws what is on screen.</summary>
     void SetDue(Note n, DateTime? when)
     {
@@ -223,14 +266,14 @@ partial class PanelWindow
     {
         var box = new Window
         {
-            Title = "StepNote · 步骤截止时间", Owner = this, Width = 330, SizeToContent = SizeToContent.Height,
+            Title = "StepNote · 步骤截止时间", Owner = this, Width = 380, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = Paper, FontFamily = FontFamily, UseLayoutRounding = true
         };
         var stack = new StackPanel { Margin = new Thickness(22, 19, 22, 20) };
         box.Content = stack;
         stack.Children.Add(Txt("这一步什么时候完成？", 17, true));
-        var caption = Txt("例如「12:00」「明天 9:30」「周五 18:00」，留空取消。", 12, false, Muted);
+        var caption = Txt("例如「12:00」「明天 9:30」「周五 18:00」，也可以写「3月5日 18:00」或「2027-09-01 9:00」，留空取消。", 12, false, Muted);
         caption.Margin = new Thickness(0, 5, 0, 11);
         caption.TextWrapping = TextWrapping.Wrap;
         stack.Children.Add(caption);
@@ -248,7 +291,7 @@ partial class PanelWindow
         void Preview()
         {
             if (field.Text.Trim().Length == 0) { hint.Text = "将清除该步骤的截止时间"; return; }
-            hint.Text = Deadlines.Parse(field.Text, DateTime.Now) is { } when ? "→ " + Deadlines.Describe(when, DateTime.Now) : "无法识别，试试「明天 9:30」";
+            hint.Text = Deadlines.Parse(field.Text, DateTime.Now) is { } when ? "→ " + Deadlines.Describe(when, DateTime.Now) : "无法识别，试试「明天 9:30」或「3月5日 18:00」";
         }
         field.TextChanged += (_, _) => Preview();
         Preview();
