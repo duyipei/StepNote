@@ -1,0 +1,2302 @@
+﻿From 9ba4f83e0d3acbf371f96a677bf8c195f5f0d305 Mon Sep 17 00:00:00 2001
+From: duyipei <yipeidu19@gmail.com>
+Date: Fri, 1 Jan 2027 12:41:44 +0800
+Subject: [PATCH] Add due dates with Windows reminders and calendar export
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Due dates on checklists and on single steps, shown under the title and beside each step
+
+- Quick presets plus typed phrases such as 3月5日 18:00 or 明天下午3点
+
+- Windows toast reminders with lead time and a tray balloon fallback
+
+- Copy deadlines to Windows Calendar / Outlook or export .ics, plus a maintained feed file
+
+- Library orders notes with deadlines first; tests cover parsing, scheduling and calendar output
+---
+ CHANGELOG.md                                |  11 +
+ README.en.md                                |  10 +
+ README.md                                   |  11 +
+ installer/StepNote.iss                      |   2 +-
+ src/StepNote/App/AppPaths.cs                |   8 +
+ src/StepNote/App/Program.cs                 |   1 +
+ src/StepNote/Core/CalendarExport.cs         |  89 +++++
+ src/StepNote/Core/Deadlines.cs              | 184 +++++++++++
+ src/StepNote/Core/Models.cs                 |  19 +-
+ src/StepNote/Platform/Native.cs             |   1 +
+ src/StepNote/Platform/Notifier.cs           |  74 +++++
+ src/StepNote/Services/ReminderEngine.cs     | 101 ++++++
+ src/StepNote/StepNote.csproj                |   6 +-
+ src/StepNote/UI/Controls.cs                 |   2 +
+ src/StepNote/UI/Deadline.cs                 | 339 ++++++++++++++++++++
+ src/StepNote/UI/DirectoryView.cs            |  22 +-
+ src/StepNote/UI/Editor.cs                   |  16 +
+ src/StepNote/UI/Layout.cs                   |  29 ++
+ src/StepNote/UI/Library.cs                  |   1 +
+ src/StepNote/UI/PanelWindow.cs              |  11 +-
+ src/StepNote/UI/ReminderTick.cs             |  93 ++++++
+ src/StepNote/UI/Reminders.cs                | 153 +++++++++
+ src/StepNote/UI/TestHooks.cs                |  46 +++
+ src/StepNote/UI/TrayIcon.cs                 |   9 +-
+ tests/StepNote.Tests/CalendarExportTests.cs |  89 +++++
+ tests/StepNote.Tests/DeadlineTests.cs       |  89 +++++
+ tests/StepNote.Tests/DeadlineWindowTest.cs  | 177 ++++++++++
+ tests/StepNote.Tests/NotifierTests.cs       |  60 ++++
+ tests/StepNote.Tests/ReminderEngineTests.cs | 158 +++++++++
+ tests/StepNote.Tests/StepNote.Tests.csproj  |   2 +-
+ 30 files changed, 1802 insertions(+), 11 deletions(-)
+ create mode 100644 src/StepNote/Core/CalendarExport.cs
+ create mode 100644 src/StepNote/Core/Deadlines.cs
+ create mode 100644 src/StepNote/Platform/Notifier.cs
+ create mode 100644 src/StepNote/Services/ReminderEngine.cs
+ create mode 100644 src/StepNote/UI/Deadline.cs
+ create mode 100644 src/StepNote/UI/ReminderTick.cs
+ create mode 100644 src/StepNote/UI/Reminders.cs
+ create mode 100644 src/StepNote/UI/TestHooks.cs
+ create mode 100644 tests/StepNote.Tests/CalendarExportTests.cs
+ create mode 100644 tests/StepNote.Tests/DeadlineTests.cs
+ create mode 100644 tests/StepNote.Tests/DeadlineWindowTest.cs
+ create mode 100644 tests/StepNote.Tests/NotifierTests.cs
+ create mode 100644 tests/StepNote.Tests/ReminderEngineTests.cs
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index a329b05..eb09bb0 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,16 @@
+ # 版本记录
+ 
++## 2.3.0
++
++截止日期与提醒。
++
++- 笔记和单个步骤都可以设置截止日期。标题下方显示「今天 18:00」等日期，逾期后变红并显示「逾期 2 小时」；步骤右侧显示各自的截止时间，勾选后自动收起。
++- 点日期或「… → 设置截止日期」可快速选择今天 18:00、明天 09:00、下周一 09:00 等，也可以直接输入「3月5日 18:00」「明天下午3点」「18:30」。
++- 到期前通过 Windows 通知中心弹出提醒，点通知回到对应笔记；通知不可用时改为托盘气泡提示，提醒不会丢。可设置提前 10 分钟到 1 天，并选择提醒一次或每次启动重新提醒。
++- 新增「提醒与日历」：把全部截止日期复制到 Windows 日历 / Outlook 粘贴，或导出 `.ics` 文件；程序同时在数据目录维护 `StepNote-截止日期.ics`。托盘菜单也可打开此设置。
++- 目录中带截止日期的笔记排在最前并按时间先后排列，行内显示截止日期；底部状态栏提示当前笔记即将到期或已逾期的步骤。
++- 程序目标框架改为 `net9.0-windows10.0.19041.0` 以使用 Windows 通知中心，最低系统仍为 Windows 10 1809。
++
+ ## 2.2.1
+ 
+ - 安装向导新增登录自启选项，首次安装默认关闭，升级时读取当前副本的已有设置。
+diff --git a/README.en.md b/README.en.md
+index d53f751..5e2cc2d 100644
+--- a/README.en.md
++++ b/README.en.md
+@@ -124,6 +124,16 @@ This example uses a simulated response. StepNote filters exact duplicates locall
+ 
+ **Keep a screenshot or a quick note.** Press <kbd>Ctrl</kbd> + <kbd>M</kbd> for a memo. Pin it or search by title and content. Press Enter to open the first match. [Code example](docs/assets/code.png) · [Memo library](docs/assets/memos.png)
+ 
++### Add a due date and get reminded
++
++Checklists and single steps can both carry a due date. Click the date line under the title, or use **… → 设置截止日期** (Set due date) for presets such as today 18:00, tomorrow 09:00 or next Monday 09:00 — or type a phrase like `3月5日 18:00` or `明天下午3点`. Before the deadline, StepNote posts a Windows notification; clicking it reopens that checklist. The library lists notes with a deadline first, nearest first.
++
++**提醒与日历** (Reminders and calendar) brings the deadline into Windows Calendar and Outlook:
++
++- **Reminders**: at the due time, or 10 minutes / 30 minutes / 1 hour / 3 hours / 1 day before. Choose whether a reminder fires once ever or again at each start.
++- **复制全部截止日期** (Copy all deadlines): standard calendar data that pastes into **Windows Calendar** / Outlook as appointments.
++- **导出 .ics 文件** (Export .ics): double-click to import, or import into any calendar app. The app also keeps a current copy at `%LOCALAPPDATA%\StepNote\StepNote-截止日期.ics`.
++
+ ### Keep one step visible or tuck it away
+ 
+ Choose 极简 (Compact) for the current step. Click the top bar’s right arrow to dock at the screen edge. Click the edge tab to expand or drag it back into your workspace. Pick a theme under **… → 切换主题**. Your choice persists across restarts.
+diff --git a/README.md b/README.md
+index ebbce03..114c3d3 100644
+--- a/README.md
++++ b/README.md
+@@ -125,6 +125,17 @@ Windows 10 / 11 x64 · 自带 .NET 运行环境 · 两种版本共用本机笔
+ 
+ **临时记下一个地址、一张截图。** 按 <kbd>Ctrl</kbd> + <kbd>M</kbd> 打开备忘录。常用项可以置顶，搜索同时匹配标题和正文，按回车打开第一条结果。[代码示例](docs/assets/code.png) · [备忘录目录](docs/assets/memos.png)
+ 
++### 加上截止日期，到点提醒
++
++笔记和单个步骤都可以带截止日期。点标题下方的日期位置，或在「… → 设置截止日期」选择预设（今天 18:00、明天 09:00、下周一 09:00 等），也可以直接输入「3月5日 18:00」「明天下午3点」。到点前，Windows 通知中心会弹出提醒；点通知即可回到对应笔记。目录会把有截止日期的笔记排在前面，并按时间先后排列。
++
++需要和系统日历一起用时时，打开「提醒与日历」：
++
++- **提醒**：可选到点时、提前 10 分钟 / 30 分钟 / 1 小时 / 3 小时 / 1 天提醒；可设置提醒过就不再提醒，或每次启动重新提醒。
++- **复制全部截止日期**：内容是标准日历数据，粘贴到 **Windows 日历**（Outlook）即可生成日程。
++- **导出 .ics 文件**：双击即可导入，或在任何日历应用里导入。程序也会在 `%LOCALAPPDATA%\StepNote\StepNote-截止日期.ics` 维持一份当前版本的日历文件，便于添加到日历。
++
++
+ ### 只留当前一步，或者收到屏幕边缘
+ 
+ 点「极简」缩成一小张提示。需要更多空间时，点顶部向右的箭头贴边，点边缘标签展开，也可以按住标签拖回工作区。在「… → 切换主题」选择配色和字体，重启仍然生效。
+diff --git a/installer/StepNote.iss b/installer/StepNote.iss
+index 9725270..d1cd6ed 100644
+--- a/installer/StepNote.iss
++++ b/installer/StepNote.iss
+@@ -1,5 +1,5 @@
+ #ifndef AppVersion
+-  #define AppVersion "2.2.1"
++  #define AppVersion "2.3.0"
+ #endif
+ 
+ [Setup]
+diff --git a/src/StepNote/App/AppPaths.cs b/src/StepNote/App/AppPaths.cs
+index f6cc0b3..b0c4fc4 100644
+--- a/src/StepNote/App/AppPaths.cs
++++ b/src/StepNote/App/AppPaths.cs
+@@ -5,5 +5,13 @@ static class AppPaths
+ {
+     public static string DataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StepNote");
+ 
++    /// <summary>An open deadline feed shared with Windows Calendar, rewritten on every deadline change.</summary>
++    public static string RemindersCalendar => Path.Combine(_data, "StepNote-截止日期.ics");
++
++    static string _data = DataDirectory;
++
++    /// <summary>Verification runs keep their calendar feed inside the throwaway data folder.</summary>
++    public static void Use(string directory) => _data = directory;
++
+     public static string VerificationDataDirectory() => Path.Combine(Environment.CurrentDirectory, "verification-data", Guid.NewGuid().ToString("N"));
+ }
+diff --git a/src/StepNote/App/Program.cs b/src/StepNote/App/Program.cs
+index c4843b2..751ffe1 100644
+--- a/src/StepNote/App/Program.cs
++++ b/src/StepNote/App/Program.cs
+@@ -23,6 +23,7 @@ static class Program
+         }
+         bool test = args.Contains("--verify");
+         string dir = test ? AppPaths.VerificationDataDirectory() : AppPaths.DataDirectory;
++        AppPaths.Use(dir);
+         using var mutex = new System.Threading.Mutex(true, @"Local\StepNote." + Environment.UserName + (test ? Guid.NewGuid().ToString() : ""), out bool first);
+         if (!first)
+         {
+diff --git a/src/StepNote/Core/CalendarExport.cs b/src/StepNote/Core/CalendarExport.cs
+new file mode 100644
+index 0000000..b843e37
+--- /dev/null
++++ b/src/StepNote/Core/CalendarExport.cs
+@@ -0,0 +1,89 @@
++using System.Text;
++namespace StepNote;
++
++/// <summary>
++/// Builds an iCalendar feed from open notes with deadlines. Copying a feed to the clipboard pastes
++/// as real appointments in Windows Calendar / Outlook; the same text is also written to a .ics file.
++/// </summary>
++static class CalendarExport
++{
++    public const string CalendarName = "StepNote 待办";
++    const string ProductId = "-//StepNote 步骤贴//Deadlines 1.0//CN";
++
++    public static string Uid(Note n) => $"stepnote-{n.Id}@stepnote.local";
++
++    /// <summary>Open notes that have a deadline and can still be reminded about, in deadline order.</summary>
++    public static List<Note> Eligible(IEnumerable<Note> notes) => notes
++        .Where(n => n.Due.HasValue && n.Type != "模板" && !n.Complete)
++        .OrderBy(n => n.Due)
++        .ToList();
++
++    public static string Feed(IEnumerable<Note> notes, DateTime now, string? alarmMinutes = null)
++    {
++        var sb = new StringBuilder();
++        var stamp = now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'");
++        sb.Append("BEGIN:VCALENDAR\r\n");
++        sb.Append("VERSION:2.0\r\n");
++        sb.Append("PRODID:").Append(ProductId).Append("\r\n");
++        sb.Append("CALSCALE:GREGORIAN\r\n");
++        sb.Append("METHOD:PUBLISH\r\n");
++        sb.Append("X-WR-CALNAME:").Append(Escape(CalendarName)).Append("\r\n");
++        sb.Append("X-WR-CALDESC:").Append(Escape("来自 StepNote 步骤贴的待办截止日期")).Append("\r\n");
++        sb.Append("X-WR-TIMEZONE:").Append(TimeZoneInfo.Local.Id).Append("\r\n");
++        foreach (var note in Eligible(notes))
++        {
++            var due = note.Due!.Value;
++            sb.Append("BEGIN:VEVENT\r\n");
++            sb.Append("UID:").Append(Uid(note)).Append("\r\n");
++            sb.Append("DTSTAMP:").Append(stamp).Append("\r\n");
++            sb.Append("DTSTART;VALUE=DATE:").Append(due.ToString("yyyyMMdd")).Append("\r\n");
++            sb.Append("DTEND;VALUE=DATE:").Append(due.AddDays(1).ToString("yyyyMMdd")).Append("\r\n");
++            sb.Append("SUMMARY:").Append(Escape("截止：" + note.Label)).Append("\r\n");
++            var progress = note.Total > 0 ? $"进度 {note.Count}/{note.Total} 步。" : "";
++            var description = $"{progress}截止 {due:yyyy-MM-dd HH:mm}（{Deadlines.Describe(due, now)}）。来源：StepNote 步骤贴。";
++            sb.Append("DESCRIPTION:").Append(Escape(description)).Append("\r\n");
++            sb.Append("CATEGORIES:").Append(Escape("StepNote")).Append("\r\n");
++            sb.Append("TRANSP:TRANSPARENT\r\n");
++            sb.Append("STATUS:CONFIRMED\r\n");
++            sb.Append("X-STEPNOTE-DUE:").Append(due.ToString("yyyy-MM-dd HH:mm")).Append("\r\n");
++            var lead = alarmMinutes ?? "60";
++            if (int.TryParse(lead, out _)) sb.Append("BEGIN:VALARM\r\nTRIGGER:-PT").Append(Math.Abs(int.Parse(lead))).Append("M\r\nACTION:DISPLAY\r\nDESCRIPTION:")
++                .Append(Escape("StepNote：" + note.Label + " 即将截止")).Append("\r\nEND:VALARM\r\n");
++            sb.Append("END:VEVENT\r\n");
++        }
++        sb.Append("END:VCALENDAR\r\n");
++        return sb.ToString();
++    }
++
++    /// <summary>RFC 5545 TEXT escaping plus CRLF line folding at 75 octets.</summary>
++    public static string Escape(string value) => value
++        .Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,")
++        .Replace("\r\n", "\\n").Replace("\n", "\\n");
++
++    public static string Fold(string value)
++    {
++        var sb = new StringBuilder();
++        int octets = 0;
++        bool start = true;
++        foreach (var rune in value.EnumerateRunes())
++        {
++            int size = Encoding.UTF8.GetByteCount(rune.ToString());
++            if (!start && octets + size > 73)
++            {
++                sb.Append("\r\n ");
++                octets = 1;
++            }
++            sb.Append(rune.ToString());
++            octets += size;
++            start = false;
++        }
++        return sb.ToString();
++    }
++
++    public static void Save(string path, string feed)
++    {
++        var folder = Path.GetDirectoryName(path);
++        if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
++        File.WriteAllText(path, feed, new UTF8Encoding(false));
++    }
++}
+diff --git a/src/StepNote/Core/Deadlines.cs b/src/StepNote/Core/Deadlines.cs
+new file mode 100644
+index 0000000..ec512db
+--- /dev/null
++++ b/src/StepNote/Core/Deadlines.cs
+@@ -0,0 +1,184 @@
++namespace StepNote;
++
++/// <summary>
++/// Due dates, reminder schedules and Windows calendar export. Everything here is pure so the
++/// parsing, wording and reminder order can be checked without a window.
++/// </summary>
++static class Deadlines
++{
++    public const int TimeStep = 5;
++    const int MaxRemindersPerNote = 4;
++
++    // A note that starts from scratch with no deadline is not offered as "change the past".
++    public static readonly TimeSpan DefaultLead = TimeSpan.FromHours(1);
++
++    public static DateTime RoundToFive(DateTime t)
++    {
++        var r = new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute - t.Minute % TimeStep, 0, t.Kind);
++        return r;
++    }
++
++    // One reminder slot per note: a complete due time that is still open.
++    public static bool Scheduled(Note n) => !n.Complete && !n.Due.HasValue;
++
++    public static DateTime? Next(Note n, DateTime now) => n.Due is not { } due || now < due ? n.Due : null;
++
++    public static TimeSpan Left(DateTime due, DateTime now) => due > now ? due - now : TimeSpan.Zero;
++
++    /// <summary>"今天 18:00 截止 · 还剩 3 小时" — exact time, relative position and what is left.</summary>
++    public static string Describe(DateTime? due, DateTime now)
++    {
++        if (due is not { } d) return "无截止日期";
++        if (d < now) return $"{When(d, now)} {d:HH:mm} 已截止 · 已逾期 {Age(d, now)}";
++        return $"{When(d, now)} {d:HH:mm} 截止 · 还剩 {Age(now, d)}";
++    }
++
++    /// <summary>"今天"/"明天"/"周三 1月7日" relative to the viewer's day.</summary>
++    public static string When(DateTime t, DateTime now) => t.Date == now.Date ? "今天"
++        : t.Date == now.Date.AddDays(1) ? "明天"
++        : t.Date == now.Date.AddDays(-1) ? "昨天"
++        : t.Date < now.Date ? $"{t:yyyy年M月d日}"
++        : $"{new[] { "周日", "周一", "周二", "周三", "周四", "周五", "周六" }[(int)t.DayOfWeek]} {t:M月d日}";
++
++    /// <summary>"今天 18:00 截止 · 还剩 3 小时" — the short form used where space is tight.</summary>
++    public static string Brief(DateTime due, DateTime now) => due > now ? $"{When(due, now)} {due:HH:mm} · 剩 {Age(now, due)}" : $"已逾期 {Age(due, now)}";
++
++    /// <summary>"3 小时 20 分钟" — at most two units.</summary>
++    public static string Age(DateTime from, DateTime to)
++    {
++        var span = to > from ? to - from : TimeSpan.Zero;
++        int days = span.Days, hours = span.Hours, minutes = span.Minutes;
++        return days > 0 ? (hours > 0 ? $"{days} 天 {hours} 小时" : $"{days} 天")
++            : hours > 0 ? (minutes > 0 ? $"{hours} 小时 {minutes} 分钟" : $"{hours} 小时")
++            : minutes > 0 ? $"{minutes} 分钟" : "不到 1 分钟";
++    }
++
++    /// <summary>A compact chip label that fits the narrow floating window.</summary>
++    public static string Short(DateTime due, DateTime now)
++    {
++        var left = due - now;
++        if (left.TotalMinutes < 60) return left.TotalMinutes < 1 ? "已到点" : $"{(int)Math.Floor(left.TotalMinutes)} 分钟";
++        if (due.Date <= now.Date.AddDays(1)) return $"{(int)left.TotalHours} 小时";
++        if (due.Date <= now.Date.AddDays(6)) return $"{(int)left.TotalDays} 天";
++        return due.ToString("M月d日");
++    }
++
++    /// <summary>Delay between opening the app and the first "due today" reminder, when it is still useful.</summary>
++    public static TimeSpan? StartupDelay(DateTime due, DateTime now)
++    {
++        if (due.Date != now.Date) return null;
++        var wait = due - now;
++        return wait.TotalMinutes is > 5 and < 45 ? wait : null;
++    }
++
++    /// <summary>The next reminder time strictly after <paramref name="after"/>, or null when the schedule is spent.</summary>
++    public static DateTime? NextReminder(DateTime due, DateTime after, IEnumerable<int> offsets)
++    {
++        return offsets.Distinct().Select(m => due.AddMinutes(-m)).Where(t => t > after).OrderBy(t => t).Select(t => (DateTime?)t).FirstOrDefault();
++    }
++
++    /// <summary>
++    /// Slots for a note: 24 h → 1 h → 10 min → the deadline itself, cut to the handful that are still ahead,
++    /// so a reminder never repeats for the same note in one run.
++    /// </summary>
++    public static List<DateTime> Reminders(DateTime due, DateTime now)
++    {
++        return new[] { 1440, 60, 10, 0 }.Select(m => due.AddMinutes(-m)).Where(t => t > now).Take(MaxRemindersPerNote).ToList();
++    }
++
++    /// <summary>Daily 8:30 sweep for everything already overdue when the app starts.</summary>
++    public static DateTime NextSweep(DateTime now)
++    {
++        var sweep = now.Date.AddHours(8).AddMinutes(30);
++        return sweep > now ? sweep : sweep.AddDays(1);
++    }
++
++    public static readonly TimeSpan[] Leads =
++    {
++        TimeSpan.Zero, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30),
++        TimeSpan.FromHours(1), TimeSpan.FromHours(3), TimeSpan.FromDays(1)
++    };
++
++    public static string Lead(TimeSpan lead) => lead switch
++    {
++        { TotalMinutes: < 1 } => "到期时",
++        { TotalMinutes: < 60 } => $"{(int)lead.TotalMinutes} 分钟前",
++        { TotalHours: < 24 } => $"{(int)lead.TotalHours} 小时前",
++        _ => $"{(int)lead.TotalDays} 天前"
++    };
++
++    /// <summary>Accepts "2026-03-05 18:00", "3/5 18:00", "3月5日18:00", "今天 18:30", "明天下午3点", "18:00".</summary>
++    public static DateTime? Parse(string text, DateTime now)
++    {
++        var s = (text ?? "").Trim();
++        if (s.Length == 0) return null;
++        s = Regex.Replace(s, "[０-９]", m => ((char)(m.Value[0] - '０' + '0')).ToString());
++        s = s.Replace("／", "/");
++        s = Regex.Replace(s, "\\s+", " ");
++        // "下午3点" / "晚上8点30" are handled before the colon rewrite below can hide the marker.
++        s = Regex.Replace(s, @"(下午|晚上|中午|上午|早上|凌晨)\s*(\d{1,2})(?:[点时:](\d{1,2})?)?", m =>
++        {
++            int hour = int.Parse(m.Groups[2].Value);
++            bool afternoon = m.Groups[1].Value is "下午" or "晚上";
++            if (afternoon && hour < 12) hour += 12;
++            if (hour == 12 && m.Groups[1].Value == "凌晨") hour = 0;
++            return $"{hour:00}:" + (m.Groups[3].Success ? m.Groups[3].Value.PadLeft(2, '0') : "00");
++        });
++        s = Regex.Replace(s, "(?<=\\d)[点时](?=\\d)", ":");
++        s = Regex.Replace(s, "(?<=\\d)[点时]$", ":00");
++        s = Regex.Replace(s, "(?<=\\d)[点时]分", ":");
++        s = Regex.Replace(s, "(?<=\\d)[点时]", ":");
++        s = s.Replace("：", ":");
++        var lower = s.Replace(" ", "");
++
++        Match time;
++        DateTime date;
++        try
++        {
++            if ((time = Regex.Match(lower, @"^(今天|今日|明天|明日|后天|大后天)(\d{1,2}(?::\d{1,2})?)?$")).Success)
++            {
++                date = now.Date.AddDays(time.Groups[1].Value switch { "明天" or "明日" => 1, "后天" => 2, "大后天" => 3, _ => 0 });
++                var t = time.Groups[2].Value;
++                return t.Length == 0 ? date.Add(DefaultTimeOfDay) : At(date, t);
++            }
++            if ((time = Regex.Match(lower, @"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?([\d:]{0,5})$")).Success)
++            {
++                date = new DateTime(int.Parse(time.Groups[1].Value), int.Parse(time.Groups[2].Value), int.Parse(time.Groups[3].Value));
++                return time.Groups[4].Value.Length == 0 ? date.Add(DefaultTimeOfDay) : At(date, time.Groups[4].Value);
++            }
++            if ((time = Regex.Match(lower, @"^(\d{1,2})[/月](\d{1,2})日?([\d:]{0,5})$")).Success)
++            {
++                date = new DateTime(now.Year, int.Parse(time.Groups[1].Value), int.Parse(time.Groups[2].Value));
++                return time.Groups[3].Value.Length == 0 ? date.Add(DefaultTimeOfDay) : At(date, time.Groups[3].Value);
++            }
++            if ((time = Regex.Match(lower, @"^(\d{1,2})(?::(\d{1,2}))?$")).Success)
++            {
++                // A bare time: today when it is still ahead, otherwise the next day.
++                var at = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0).AddHours(int.Parse(time.Groups[1].Value))
++                    .AddMinutes(time.Groups[2].Success ? int.Parse(time.Groups[2].Value) : 0);
++                return at < now.AddMinutes(-1) ? at.AddDays(1) : at;
++            }
++        }
++        catch (ArgumentOutOfRangeException)
++        {
++            return null;
++        }
++        return null;
++    }
++
++    static readonly TimeSpan DefaultTimeOfDay = TimeSpan.FromHours(18);
++
++    static DateTime At(DateTime day, string hhmm)
++    {
++        int hour = 18, minute = 0;
++        if (hhmm.Length > 0)
++        {
++            var bits = hhmm.Split(':');
++            hour = int.Parse(bits[0]);
++            if (bits.Length > 1) minute = int.Parse(bits[1]);
++        }
++        // Impossible clock times ("25:00", "18:75") are rejected rather than silently clamped.
++        if (hour > 23 || minute > 59) throw new ArgumentOutOfRangeException(nameof(hhmm));
++        return new DateTime(day.Year, day.Month, day.Day, hour, minute, 0);
++    }
++}
+diff --git a/src/StepNote/Core/Models.cs b/src/StepNote/Core/Models.cs
+index 1e79456..825ce65 100644
+--- a/src/StepNote/Core/Models.cs
++++ b/src/StepNote/Core/Models.cs
+@@ -9,12 +9,16 @@ public class Part
+     public int Level { get; set; }
+     public string? Raw { get; set; }
+     public List<Part>? Original { get; set; }
+-    public Part Clone(bool progress) => new Part(Text, Kind) { Language = Language, Raw = Raw, Level = Level, Done = progress && Done, Original = Original?.Select(r => r.Clone(progress)).ToList() };
++    // Deadline on a single step, retired as soon as the step is checked off.
++    public DateTime? Due { get; set; }
++    public bool DueDone { get; set; }
++    public Part Clone(bool progress) => new Part(Text, Kind) { Language = Language, Raw = Raw, Level = Level, Done = progress && Done, Original = Original?.Select(r => r.Clone(progress)).ToList(), Due = Due, DueDone = progress && DueDone };
+     public Part() { }
+     public Part(string t, string k = "text") { Text = t; Kind = k; }
+     public bool Step => Kind == "step";
+     public bool ChildStep => Step && Level > 0;
+     public bool TopStep => Step && Level <= 0;
++    public bool StepOpen => Due.HasValue && !DueDone && !Done;
+ }
+ 
+ public class Note
+@@ -31,6 +35,7 @@ public class Note
+     public bool Pinned { get; set; }
+     public string Source { get; set; } = "";
+     public DateTime Changed { get; set; } = DateTime.Now;
++    public DateTime? Due { get; set; }
+     public List<Part> Rows { get; set; } = new() { new() };
+     public int Index { get; set; }
+     public int ChildIndex { get; set; }
+@@ -41,9 +46,13 @@ public class Note
+     public int SubTotal => Rows.Sum(x => x.Original?.Count(p => p.ChildStep) ?? (x.ChildStep ? 1 : 0));
+     public int SubCount => Rows.Sum(x => x.Original?.Count(p => p.ChildStep && p.Done) ?? (x.ChildStep && x.Done ? 1 : 0));
+     public bool Complete => Finished || (Total > 0 && Total == Count);
++    public bool Overdue => Due is { } due && !Complete && due < DateTime.Now;
++    // A step deadline only matters while its note is still open.
++    public IEnumerable<Part> OpenSteps => Complete ? Enumerable.Empty<Part>() : Rows.Where(r => r.StepOpen);
++    public IEnumerable<Part> LateSteps => OpenSteps.Where(p => p.Due < DateTime.Now);
+     public string Label => Title.Trim().Length > 0 ? Title.Trim() : new string((Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim().Length > 0)?.Text.Trim() ?? "新草稿").Take(28).ToArray());
+     public bool Blank => Title == "" && Rows.All(r => r.Text == "");
+-    public Note Copy(string type) => new() { Title = Label, Type = type, Source = type == "任务" ? Id : "", Paragraph = type != "备忘录" && Paragraph, Rows = Rows.Select(r => r.Clone(false)).ToList() };
++    public Note Copy(string type) => new() { Title = Label, Type = type, Source = type == "任务" ? Id : "", Paragraph = type != "备忘录" && Paragraph, Due = type == "备忘录" ? null : Due, Rows = Rows.Select(r => r.Clone(false)).ToList() };
+ }
+ 
+ public class Prefs
+@@ -59,5 +68,11 @@ public class Prefs
+     public string PassKey { get; set; } = "W";
+     public bool Pin { get; set; } = true;
+     public string Theme { get; set; } = "A";
++    public bool Remind { get; set; } = true;
++    // Minutes before a deadline for the built-in reminder: 0, 10, 30, 60, 180 or 1440.
++    public int Lead { get; set; } = 60;
++    // "remembered" keeps shown reminders across restarts; "session" re-arms them at each start.
++    public string RemindScope { get; set; } = "remembered";
++    public List<string> Raised { get; set; } = new();
+     public AiOptions Ai { get; set; } = new();
+ }
+diff --git a/src/StepNote/Platform/Native.cs b/src/StepNote/Platform/Native.cs
+index dbfd2de..83d18bd 100644
+--- a/src/StepNote/Platform/Native.cs
++++ b/src/StepNote/Platform/Native.cs
+@@ -13,5 +13,6 @@ static class Native
+     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
++    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+     public static uint ActivateId = RegisterWindowMessage("StepNote.Restore.938712");
+ }
+diff --git a/src/StepNote/Platform/Notifier.cs b/src/StepNote/Platform/Notifier.cs
+new file mode 100644
+index 0000000..07f0af7
+--- /dev/null
++++ b/src/StepNote/Platform/Notifier.cs
+@@ -0,0 +1,74 @@
++using Windows.Data.Xml.Dom;
++using Windows.UI.Notifications;
++namespace StepNote;
++
++/// <summary>
++/// Deadline reminders as a Windows notification-center toast. An unsigned app has no registered
++/// shortcut, so the process app id is set explicitly; if Windows cannot show the toast (older
++/// builds, toasts switched off, or no shell) a tray balloon takes over so a reminder is never lost.
++/// </summary>
++sealed class Notifier
++{
++    public const string AppId = "StepNote.Deadlines";
++
++    readonly System.Windows.Forms.NotifyIcon? balloon;
++    Func<string, string, string, bool> send;
++    readonly Action<string> open;
++
++    /// <summary>Test seam: supplies the delivery, so the wording and fallback can be checked headless.</summary>
++    internal Notifier(Func<string, string, string, bool> send, Action<string> open, System.Windows.Forms.NotifyIcon? balloon = null)
++    {
++        this.send = send; this.open = open; this.balloon = balloon;
++    }
++
++    public Notifier(System.Drawing.Icon? trayIcon, Action<string> open) : this(
++        (title, body, id) => true, open)
++    {
++        send = (title, body, id) => Send(title, body, id);
++        try { Native.SetCurrentProcessExplicitAppUserModelID(AppId); } catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { }
++        if (trayIcon == null) return;
++        balloon = new System.Windows.Forms.NotifyIcon { Icon = trayIcon, Text = "StepNote · 步骤贴", Visible = true };
++        balloon.BalloonTipClicked += (_, _) => this.open(balloon.Tag as string ?? "");
++    }
++
++    /// <summary>Shows one reminder. True when the notification center accepted it.</summary>
++    public bool Show(string title, string body, string noteId)
++    {
++        bool sent = false;
++        try { sent = send(title, body, noteId); }
++        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException or NotSupportedException or DllNotFoundException or UnauthorizedAccessException or FileNotFoundException) { sent = false; }
++        if (sent) return true;
++        if (balloon != null)
++        {
++            balloon.Tag = noteId;
++            balloon.ShowBalloonTip(10000, title, body, System.Windows.Forms.ToolTipIcon.Info);
++        }
++        return false;
++    }
++
++    /// <summary>Toast XML for one reminder: two lines of text, launched back into the app.</summary>
++    public static string Payload(string title, string body, string noteId) =>
++        "<toast launch=\"" + Escape(noteId) + "\" duration=\"long\"><visual><binding template=\"ToastGeneric\">" +
++        "<text>" + Escape(title) + "</text><text>" + Escape(body) + "</text>" +
++        "<text placement=\"attribution\">StepNote · 步骤贴</text></binding></visual>" +
++        "<actions><action content=\"打开待办\" arguments=\"open\" activationType=\"foreground\"/></actions></toast>";
++
++    bool Send(string title, string body, string noteId)
++    {
++        var document = new XmlDocument();
++        document.LoadXml(Payload(title, body, noteId));
++        var notifier = ToastNotificationManager.CreateToastNotifier(AppId);
++        var toast = new ToastNotification(document) { Tag = noteId.Length > 64 ? noteId[..64] : noteId };
++        // Opening the reminder brings the floating window back with that note loaded.
++        toast.Activated += (_, _) => this.open(toast.Tag);
++        notifier.Show(toast);
++        return true;
++    }
++
++    public static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
++
++    /// <summary>Used by the tests to check that a reminder opens the right note.</summary>
++    internal void OpenForTest(string noteId) => open(noteId);
++
++    public void Dispose() => balloon?.Dispose();
++}
+diff --git a/src/StepNote/Services/ReminderEngine.cs b/src/StepNote/Services/ReminderEngine.cs
+new file mode 100644
+index 0000000..82dd823
+--- /dev/null
++++ b/src/StepNote/Services/ReminderEngine.cs
+@@ -0,0 +1,101 @@
++namespace StepNote;
++
++/// <summary>A reminder that has come due and has not been shown yet.</summary>
++sealed record Reminder(string Key, string Title, string Body, string NoteId, bool Overdue);
++
++/// <summary>
++/// Decides when a deadline reminder is due. A periodic tick asks this class, so a machine that
++/// slept through a moment still reminds shortly after waking. Each note reminds once when it enters
++/// the reminder window set by the lead time (3 h, 1 h or 10 min) and once at its deadline; the daily
++/// sweep reports notes that were already overdue when the app started. Keys are remembered so a
++/// restart stays quiet, or dropped at every launch in session scope.
++/// </summary>
++sealed class ReminderEngine
++{
++    readonly Func<DateTime> clock;
++    readonly HashSet<string> shown = new(StringComparer.Ordinal);
++
++    public ReminderEngine(string? persisted = null, Func<DateTime>? clock = null)
++    {
++        this.clock = clock ?? (() => DateTime.Now);
++        foreach (var key in Split(persisted)) shown.Add(key);
++    }
++
++    /// <summary>Minutes before the deadline for the built-in reminder. 0 disables it.</summary>
++    public int Lead { get; set; } = 60;
++
++    /// <summary>Reminders are held until this moment (tray-only start before the first display).</summary>
++    public DateTime NotBefore { get; set; } = DateTime.MinValue;
++
++    /// <summary>"remembered" keeps history across restarts; "session" re-arms at each launch.</summary>
++    public string Scope { get; set; } = "remembered";
++
++    public static IEnumerable<string> Split(string? persisted) =>
++        (persisted ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
++
++    /// <summary>Forgets shown reminders so they can fire again (session scope).</summary>
++    public void Reset() => shown.Clear();
++
++    public string Serialize(IEnumerable<string>? extra = null)
++    {
++        // Bound the history so a long-lived file cannot grow without limit.
++        var keys = shown.Concat(extra ?? Enumerable.Empty<string>()).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
++        return string.Join('\n', keys.Count <= 400 ? keys : keys.Skip(keys.Count - 400));
++    }
++
++    string NoteKey(Note n) => $"{n.Id}|{n.Due?.Ticks ?? 0}|{Lead}";
++    static string StepKey(Note n, Part p) => $"{n.Id}|{p.Due?.Ticks ?? 0}|step";
++    static string SweepKey(Note n) => $"{n.Id}|sweep|{n.Due?.Ticks ?? 0}";
++
++    /// <summary>The reminder offset a note currently sits in: the lead time, or 10 minutes, or the deadline.</summary>
++    static int Stage(Note n, DateTime now, int lead)
++    {
++        if (n.Due is not { } due || n.Complete) return -1;
++        var until = due - now;
++        if (until.TotalMinutes <= 0) return until.TotalMinutes >= -5 ? 0 : -1;
++        if (until.TotalMinutes > lead) return -1;
++        return lead > 10 ? lead : 10;
++    }
++
++    /// <summary>Reminders to show now. Nothing repeats while a note stays in the same stage of one run.</summary>
++    public List<Reminder> Collect(DateTime now, IEnumerable<Note> notes, bool sweep)
++    {
++        var result = new List<Reminder>();
++        if (now < NotBefore) return result;
++        int lead = Math.Clamp(Lead, 0, 10080);
++        var open = notes.Where(n => n.Type != "模板" && !n.Blank).ToList();
++        if (sweep)
++        {
++            foreach (var note in open)
++            {
++                if (note.Complete || note.Due is not { } due || due >= now) continue;
++                var key = SweepKey(note);
++                if (!shown.Add(key)) continue;
++                result.Add(new(key, "有逾期的待办", $"{note.Label} · {Deadlines.Describe(due, now)}", note.Id, true));
++            }
++        }
++        if (lead == 0) return result;
++        foreach (var note in open.OrderBy(n => n.Due ?? DateTime.MaxValue))
++        {
++            var stage = Stage(note, now, lead);
++            var key = NoteKey(note);
++            if (stage < 0 || stage == 0 || shown.Contains(key)) continue;
++            shown.Add(key);
++            bool soon = (note.Due!.Value - now).TotalMinutes <= 30;
++            result.Add(new(key, soon ? "即将到期" : "接近截止时间",
++                $"{note.Label} · {Deadlines.Describe(note.Due!.Value, now)}", note.Id, false));
++        }
++        foreach (var note in open)
++        {
++            if (note.Complete) continue;
++            foreach (var step in note.OpenSteps)
++            {
++                if (step.Due is not { } due || now < due || now >= due.AddMinutes(5)) continue;
++                var key = StepKey(note, step);
++                if (!shown.Add(key)) continue;
++                result.Add(new(key, "子步骤到期", $"{note.Label} · {Deadlines.Describe(due, now)}", note.Id, false));
++            }
++        }
++        return result;
++    }
++}
+diff --git a/src/StepNote/StepNote.csproj b/src/StepNote/StepNote.csproj
+index 3fa13a9..567b3a3 100644
+--- a/src/StepNote/StepNote.csproj
++++ b/src/StepNote/StepNote.csproj
+@@ -1,7 +1,8 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+ <OutputType>WinExe</OutputType>
+-<TargetFramework>net9.0-windows</TargetFramework>
++<TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
++<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+ <UseWPF>true</UseWPF>
+ <UseWindowsForms>true</UseWindowsForms>
+ <Nullable>enable</Nullable>
+@@ -12,7 +13,7 @@
+ <ApplicationIcon>StepNote.ico</ApplicationIcon>
+ <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+ <SelfContained>true</SelfContained>
+-<Version>2.2.1</Version>
++<Version>2.3.0</Version>
+ </PropertyGroup>
+ <ItemGroup>
+ <InternalsVisibleTo Include="StepNote.Tests" />
+@@ -31,4 +32,3 @@
+   <Exec Command="if exist &quot;$(PublishDir)StepNote.exe&quot; icacls &quot;$(PublishDir)StepNote.exe&quot; /setintegritylevel Medium &gt;nul 2&gt;&amp;1" />
+ </Target>
+ </Project>
+-
+diff --git a/src/StepNote/UI/Controls.cs b/src/StepNote/UI/Controls.cs
+index 4aebd90..7c944e4 100644
+--- a/src/StepNote/UI/Controls.cs
++++ b/src/StepNote/UI/Controls.cs
+@@ -65,6 +65,8 @@ partial class PanelWindow
+             "grip" => "M9 5H9.1 M15 5H15.1 M9 12H9.1 M15 12H15.1 M9 19H9.1 M15 19H15.1",
+             "paste" => "M9 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H15 M10 3H14Q15 3 15 4V7H9V4Q9 3 10 3Z M9 12H15 M9 16H13",
+             "star" => "M12 3L15 9 22 10 17 15 18 22 12 19 6 22 7 15 2 10 9 9Z",
++            "calendar" => "M4 6.5H20Q21.5 6.5 21.5 8V19Q21.5 20.5 20 20.5H4Q2.5 20.5 2.5 19V8Q2.5 6.5 4 6.5Z M2.5 11H21.5 M8 3.5V8 M16 3.5V8 M7 15H9 M12 15H14",
++            "clock" => "M12 3.5A8.5 8.5 0 1 1 11.99 3.5 M12 7.5V12L15 14",
+             _ => throw new ArgumentException("Unknown icon", nameof(key))
+         };
+         var stroke = new System.Windows.Shapes.Path
+diff --git a/src/StepNote/UI/Deadline.cs b/src/StepNote/UI/Deadline.cs
+new file mode 100644
+index 0000000..dfb5fec
+--- /dev/null
++++ b/src/StepNote/UI/Deadline.cs
+@@ -0,0 +1,339 @@
++using System.Windows.Threading;
++namespace StepNote;
++
++partial class PanelWindow
++{
++    readonly DispatcherTimer dueTicker = new() { Interval = TimeSpan.FromSeconds(20) };
++
++    void StartDueTicker()
++    {
++        if (dueTicker.IsEnabled) return;
++        dueTicker.Tick += (_, _) => RefreshDueCues();
++        dueTicker.Start();
++    }
++
++    /// <summary>Keeps "还剩 3 小时" style cues and the tray tooltip honest as time passes.</summary>
++    void RefreshDueCues()
++    {
++        if (dueChip.Parent != null) RefreshDue();
++        foreach (var (part, text) in stepDueText.ToList())
++            if (part.StepOpen && part.Due is { } due) text.Text = DueStepLabel(part, due);
++        RefreshDueBadges();
++        if (tray != null) RefreshTrayText();
++    }
++
++    /// <summary>
++    /// The deadline chip under the title: "今天 18:00" while it is ahead, "逾期 2 小时" once it is
++    /// gone. It is only shown for open notes with a deadline, so new notes stay uncluttered.
++    /// </summary>
++    void RefreshDue()
++    {
++        bool show = !mini && !library && note.Due.HasValue && !note.Blank && !note.Complete;
++        if (note.Due is { } planned)
++        {
++            var now = DateTime.Now;
++            bool late = planned < now;
++            var text = late ? $"逾期 {Deadlines.Age(planned, now)}" : $"{Deadlines.When(planned, now)} {planned:HH:mm}";
++            dueChipText.Text = text;
++            dueChipText.Foreground = late ? Tone("Danger") : Strong;
++            dueChip.SetResourceReference(Border.BackgroundProperty, late ? "Tint" : "Soft");
++            dueChip.ToolTip = $"{Deadlines.Describe(planned, now)}\n点击修改；提醒可在「提醒与日历」中设置";
++            System.Windows.Automation.AutomationProperties.SetName(dueChip, "截止日期 " + text);
++        }
++        dueChip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
++    }
++
++    void DueMenu(FrameworkElement anchor, Note n)
++    {
++        var menu = Popup(anchor);
++        var now = DateTime.Now;
++        void Preset(string label, DateTime when) => Item(menu, label, () => SetDue(n, when));
++        Preset("今天 18:00", now.Date.AddHours(18));
++        Preset("今天 21:00", now.Date.AddHours(21));
++        Preset("明天 09:00", now.Date.AddDays(1).AddHours(9));
++        Preset("明天 18:00", now.Date.AddDays(1).AddHours(18));
++        Preset("3 天后 18:00", now.Date.AddDays(3).AddHours(18));
++        Preset("下周一 09:00", NextMonday(now).AddHours(9));
++        menu.Items.Add(new Separator());
++        Item(menu, "按时间填写…", () => DueDialog(n));
++        if (n.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(n, null));
++        menu.Items.Add(new Separator());
++        Item(menu, "提醒与日历设置…", ReminderSettings);
++        menu.IsOpen = true;
++    }
++
++    static DateTime NextMonday(DateTime now)
++    {
++        int ahead = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
++        return now.Date.AddDays(ahead == 0 ? 7 : ahead);
++    }
++
++    void DueDialog(Note n)
++    {
++        var dialog = new Window
++        {
++            Title = "StepNote · 截止日期", Owner = this, Width = 350, SizeToContent = SizeToContent.Height,
++            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
++            Background = Paper, FontFamily = FontFamily, UseLayoutRounding = true
++        };
++        var p = new StackPanel { Margin = new Thickness(22, 19, 22, 20) };
++        dialog.Content = p;
++        p.Children.Add(Txt("设置截止日期", 18, true));
++        var caption = Txt("支持「3月5日 18:00」「明天下午3点」「18:30」等写法，只填日期时默认 18:00。", 12, false, Muted);
++        caption.Margin = new Thickness(0, 5, 0, 13);
++        caption.TextWrapping = TextWrapping.Wrap;
++        p.Children.Add(caption);
++        var start = n.Due ?? (DateTime.Now < DateTime.Today.AddHours(18) ? DateTime.Today.AddHours(18) : DateTime.Today.AddDays(1).AddHours(9));
++        var date = new DatePicker
++        {
++            SelectedDate = start.Date, Width = 188, Height = 30, FontSize = 13,
++            HorizontalAlignment = HorizontalAlignment.Left
++        };
++        System.Windows.Automation.AutomationProperties.SetName(date, "截止日期");
++        p.Children.Add(date);
++        var timeRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
++        p.Children.Add(timeRow);
++        var hour = new ComboBox
++        {
++            ItemsSource = Enumerable.Range(0, 24).Select(h => h.ToString("00")).ToList(),
++            SelectedItem = start.Hour.ToString("00"), Width = 62, Height = 30,
++            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
++        };
++        var minute = new ComboBox
++        {
++            ItemsSource = Enumerable.Range(0, 60 / Deadlines.TimeStep).Select(i => (i * Deadlines.TimeStep).ToString("00")).ToList(),
++            SelectedItem = (start.Minute / Deadlines.TimeStep * Deadlines.TimeStep).ToString("00"), Width = 62, Height = 30,
++            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
++        };
++        System.Windows.Automation.AutomationProperties.SetName(hour, "截止小时");
++        System.Windows.Automation.AutomationProperties.SetName(minute, "截止分钟");
++        Add(timeRow, hour, Dock.Left);
++        var colon = Txt(" : ", 14, true, Muted);
++        colon.Margin = Pad(4, 0);
++        Add(timeRow, colon, Dock.Left);
++        Add(timeRow, minute, Dock.Left);
++        var quick = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
++        foreach (var lead in Deadlines.Leads)
++        {
++            var label = lead == TimeSpan.Zero ? "1 小时后" : Deadlines.Lead(lead).Replace("前", "") + "后";
++            var offset = lead == TimeSpan.Zero ? TimeSpan.FromHours(1) : lead;
++            var b = Btn(label, () =>
++            {
++                var when = Deadlines.RoundToFive(DateTime.Now.Add(offset));
++                date.SelectedDate = when.Date;
++                hour.SelectedItem = when.Hour.ToString("00");
++                minute.SelectedItem = when.Minute.ToString("00");
++            });
++            b.FontSize = 12;
++            b.Margin = new Thickness(0, 0, 6, 6);
++            b.Foreground = Strong;
++            b.Background = Soft;
++            quick.Children.Add(b);
++        }
++        p.Children.Add(quick);
++        var hint = Txt("", 12, false, Muted);
++        hint.TextWrapping = TextWrapping.Wrap;
++        hint.Margin = new Thickness(0, 2, 0, 0);
++        p.Children.Add(hint);
++        void Preview()
++        {
++            if (date.SelectedDate is not { } day) { hint.Text = "请选择日期"; return; }
++            var when = Combine(day, hour.SelectedItem as string, minute.SelectedItem as string);
++            hint.Text = Deadlines.Describe(when, DateTime.Now);
++        }
++        date.SelectedDateChanged += (_, _) => Preview();
++        hour.SelectionChanged += (_, _) => Preview();
++        minute.SelectionChanged += (_, _) => Preview();
++        Preview();
++        var text = new TextBox
++        {
++            Margin = new Thickness(0, 12, 0, 0), Padding = Pad(9, 7), FontSize = 13, BorderThickness = new Thickness(1),
++            BorderBrush = Rule, Background = Chrome, Foreground = Ink, CaretBrush = Accent, MinHeight = 32
++        };
++        System.Windows.Automation.AutomationProperties.SetName(text, "截止时间文本");
++        text.TextChanged += (_, _) =>
++        {
++            if (text.Text.Trim().Length == 0) { Preview(); return; }
++            if (Deadlines.Parse(text.Text, DateTime.Now) is not { } when) { hint.Text = "无法识别，试试「明天 18:00」或「3月5日 18:00」"; return; }
++            date.SelectedDate = when.Date;
++            hour.SelectedItem = when.Hour.ToString("00");
++            minute.SelectedItem = (when.Minute / Deadlines.TimeStep * Deadlines.TimeStep).ToString("00");
++        };
++        p.Children.Add(text);
++        var row = Line();
++        row.HorizontalAlignment = HorizontalAlignment.Right;
++        row.Margin = new Thickness(0, 15, 0, 0);
++        var cancel = Btn("取消", dialog.Close);
++        cancel.Margin = new Thickness(0, 0, 8, 0);
++        cancel.IsCancel = true;
++        row.Children.Add(cancel);
++        var save = Btn("保存", () =>
++        {
++            // A typed phrase wins over the pickers, so the user can just press Enter.
++            var when = text.Text.Trim().Length > 0 ? Deadlines.Parse(text.Text, DateTime.Now) : date.SelectedDate is { } d ? Combine(d, hour.SelectedItem as string, minute.SelectedItem as string) : (DateTime?)null;
++            if (when == null) { MessageBox.Show(dialog, "请选择一个日期和时间。"); return; }
++            dialog.Close();
++            SetDue(n, when);
++        }, true);
++        save.IsDefault = true;
++        row.Children.Add(save);
++        p.Children.Add(row);
++        dialog.ShowDialog();
++    }
++
++    /// <summary>Deadline dialog for a note that is not the one being edited (opened from the library).</summary>
++    void DueDialogFor(Note n)
++    {
++        if (n == note) { DueDialog(n); return; }
++        var previous = note;
++        note = n;
++        try { DueDialog(n); }
++        finally { note = previous; }
++        if (library) { library = false; Build(); Library(); }
++    }
++
++    static DateTime Combine(DateTime day, string? hour, string? minute) =>
++        new(day.Year, day.Month, day.Day, int.TryParse(hour, out var h) ? h : 18, int.TryParse(minute, out var m) ? m : 0, 0);
++
++    /// <summary>Writes the deadline, saves both the note and the calendar feed, then redraws what is on screen.</summary>
++    void SetDue(Note n, DateTime? when)
++    {
++        bool was = n.Due.HasValue;
++        n.Due = when;
++        if (n == note)
++        {
++            if (when.HasValue) n.Changed = DateTime.Now;
++            Dirty(when.HasValue != was); Flush();
++            Build();
++        }
++        else
++        {
++            try { store.Save(n); } catch (Exception) { Status("保存失败"); return; }
++            if (library) { library = false; Build(); Library(); }
++        }
++        Status(when is { } d ? "截止 " + Deadlines.Describe(d, DateTime.Now) : "已清除截止日期");
++        PushCalendar();
++        RefreshTrayText();
++    }
++
++    /// <summary>A step deadline typed straight into the editor, e.g. "18:00" or "明天 09:30".</summary>
++    void QuickStepDue(Part p)
++    {
++        var box = new Window
++        {
++            Title = "StepNote · 步骤截止时间", Owner = this, Width = 330, SizeToContent = SizeToContent.Height,
++            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
++            Background = Paper, FontFamily = FontFamily, UseLayoutRounding = true
++        };
++        var stack = new StackPanel { Margin = new Thickness(22, 19, 22, 20) };
++        box.Content = stack;
++        stack.Children.Add(Txt("这一步什么时候完成？", 17, true));
++        var caption = Txt("例如「12:00」「明天 9:30」「周五 18:00」，留空取消。", 12, false, Muted);
++        caption.Margin = new Thickness(0, 5, 0, 11);
++        caption.TextWrapping = TextWrapping.Wrap;
++        stack.Children.Add(caption);
++        var field = new TextBox
++        {
++            Padding = Pad(9, 7), FontSize = 14, MinHeight = 32, BorderThickness = new Thickness(1),
++            BorderBrush = Rule, Background = Chrome, Foreground = Ink, CaretBrush = Accent,
++            Text = p.Due is { } due ? $"{Deadlines.When(due, DateTime.Now)} {due:HH:mm}" : ""
++        };
++        System.Windows.Automation.AutomationProperties.SetName(field, "步骤截止时间");
++        stack.Children.Add(field);
++        var hint = Txt("", 12, false, Muted);
++        hint.Margin = new Thickness(0, 7, 0, 0);
++        stack.Children.Add(hint);
++        void Preview()
++        {
++            if (field.Text.Trim().Length == 0) { hint.Text = "将清除该步骤的截止时间"; return; }
++            hint.Text = Deadlines.Parse(field.Text, DateTime.Now) is { } when ? "→ " + Deadlines.Describe(when, DateTime.Now) : "无法识别，试试「明天 9:30」";
++        }
++        field.TextChanged += (_, _) => Preview();
++        Preview();
++        var buttons = Line();
++        buttons.HorizontalAlignment = HorizontalAlignment.Right;
++        buttons.Margin = new Thickness(0, 14, 0, 0);
++        var cancel = Btn("取消", box.Close);
++        cancel.Margin = new Thickness(0, 0, 8, 0);
++        cancel.IsCancel = true;
++        buttons.Children.Add(cancel);
++        var save = Btn("保存", () =>
++        {
++            var text = field.Text.Trim();
++            if (text.Length == 0) { Snapshot(); p.Due = null; p.DueDone = false; box.Close(); Changed(); Flush(); return; }
++            if (Deadlines.Parse(text, DateTime.Now) is not { } when) { MessageBox.Show(box, "请填写可识别的时间，例如「明天 9:30」。"); return; }
++            box.Close();
++            Snapshot(); p.Due = Deadlines.RoundToFive(when); p.DueDone = false; Changed(); Flush();
++            Status("步骤截止 " + Deadlines.Describe(p.Due, DateTime.Now));
++        }, true);
++        save.IsDefault = true;
++        buttons.Children.Add(save);
++        stack.Children.Add(buttons);
++        box.ShowDialog();
++    }
++
++    static string DueStepLabel(Part p, DateTime due) => due < DateTime.Now
++        ? (p.DueDone ? "已过期完成" : "逾期 " + Deadlines.Age(due, DateTime.Now))
++        : Deadlines.When(due, DateTime.Now) + " " + due.ToString("HH:mm");
++
++    /// <summary>A small chip along the bottom-right of a step that carries its own deadline.</summary>
++    FrameworkElement StepDueChip(Part p, DateTime due)
++    {
++        var text = Txt(DueStepLabel(p, due), 11, true);
++        stepDueText[p] = text;
++        bool late = due < DateTime.Now && !p.DueDone;
++        text.Foreground = late ? Tone("Danger") : Strong;
++        var chip = Rounded(Line(DrawIcon(late ? "clock" : "calendar", late ? Tone("Danger") : Body, 11), Spaced(text, 3)), late ? Tint : Soft, 6);
++        chip.Padding = new Thickness(6, 0, 6, 0);
++        chip.Margin = new Thickness(0, 2, 4, 2);
++        chip.HorizontalAlignment = HorizontalAlignment.Right;
++        chip.VerticalAlignment = VerticalAlignment.Bottom;
++        chip.Cursor = Cursors.Hand;
++        chip.Tag = p;
++        chip.ToolTip = Deadlines.Describe(due, DateTime.Now) + (p.DueDone ? "（步骤已完成）" : "") + "\n点击修改这一步的截止时间";
++        System.Windows.Automation.AutomationProperties.SetName(chip, "步骤截止 " + text.Text);
++        chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; QuickStepDue(p); };
++        chip.Opacity = p.DueDone ? .45 : 1;
++        stepDueChips.Add(chip);
++        return chip;
++    }
++
++    /// <summary>Writes the open-notes deadline feed as a calendar file Windows Calendar can import.</summary>
++    void PushCalendar()
++    {
++        try
++        {
++            var notes = CalendarExport.Eligible(store.Notes).ToList();
++            if (notes.Count == 0)
++            {
++                if (File.Exists(AppPaths.RemindersCalendar)) File.Delete(AppPaths.RemindersCalendar);
++                return;
++            }
++            CalendarExport.Save(AppPaths.RemindersCalendar, CalendarExport.Feed(notes, DateTime.Now, prefs.Lead.ToString()));
++        }
++        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
++        {
++            // The in-app reminders do not depend on the file; a read-only folder must not break saving.
++        }
++    }
++
++    void RefreshDueBadges()
++    {
++        foreach (var chip in stepDueChips)
++            if (chip.Tag is Part p) chip.Opacity = p.DueDone ? .45 : 1;
++    }
++
++    /// <summary>Mentions step deadlines that are already late or coming up in the open note.</summary>
++    string StepSummary(Note n)
++    {
++        var late = n.LateSteps.ToList();
++        var soon = n.OpenSteps.Where(p => p.Due >= DateTime.Now).OrderBy(p => p.Due).ToList();
++        if (late.Count > 0) return $"{late.Count} 个步骤已逾期";
++        if (soon.Count > 0)
++        {
++            var first = soon[0].Due!.Value;
++            return first.Date == DateTime.Today ? $"{first:HH:mm} 有步骤到期" : $"步骤 {Deadlines.When(first, DateTime.Now)} {first:HH:mm} 到期";
++        }
++        return "";
++    }
++}
+diff --git a/src/StepNote/UI/DirectoryView.cs b/src/StepNote/UI/DirectoryView.cs
+index 309032f..910e9f9 100644
+--- a/src/StepNote/UI/DirectoryView.cs
++++ b/src/StepNote/UI/DirectoryView.cs
+@@ -90,6 +90,8 @@ partial class PanelWindow
+             firstResult = null;
+             list.Children.Clear(); marked.Clear(); Selection(); view.ScrollToHome();
+             var items = store.Notes.Where(n => !n.Blank && (n.Type == "备忘录") == memoTab && (n.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || n.Rows.Any(p => p.Kind != "image" && p.Text.Contains(query, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(n => n.Changed).ToList();
++            // Open notes with a deadline float above the recency groups so the next thing to do comes first.
++            if (!memoTab) items = items.OrderBy(n => n.Due.HasValue && n.Type != "模板" && !n.Complete ? 0 : 1).ThenBy(n => n.Due).ThenByDescending(n => n.Changed).ToList();
+             empty.Children.Clear();
+             if (items.Count == 0)
+             {
+@@ -102,9 +104,11 @@ partial class PanelWindow
+                 void Fit() { art.Visibility = surface.ActualHeight < 211 ? Visibility.Collapsed : Visibility.Visible; sub.Visibility = surface.ActualHeight < 120 ? Visibility.Collapsed : Visibility.Visible; start.Visibility = surface.ActualHeight < 98 ? Visibility.Collapsed : Visibility.Visible; }
+                 fit = Fit; Fit(); return;
+             }
+-            foreach (var cat in memoTab ? new[] { "置顶", "最近编辑" } : new[] { "进行中", "收藏模板", "历史草稿", "执行记录" })
++            foreach (var cat in memoTab ? new[] { "接下来", "置顶", "最近编辑" } : new[] { "接下来", "进行中", "收藏模板", "历史草稿", "执行记录" })
+             {
+                 var group = items.Where(x => (memoTab ? (x.Pinned ? "置顶" : "最近编辑") : x.Type == "模板" ? "收藏模板" : x.Type == "草稿" ? "历史草稿" : x.Complete ? "执行记录" : "进行中") == cat).ToList();
++                // "接下来" leads with the nearest deadline; the recency groups keep every open note.
++                if (cat == "接下来") group = group.Where(x => x.Due.HasValue).OrderBy(x => x.Due).ToList();
+                 if (group.Count == 0) continue;
+                 var heading = Line(Txt(cat, 12, true, Muted));
+                 var total = Txt(group.Count.ToString(), 11, true, Muted);
+@@ -132,6 +136,8 @@ partial class PanelWindow
+                         var menu = Popup(row);
+                         Item(menu, "打开", () => Open(x));
+                         if (memoTab) Item(menu, x.Pinned ? "取消置顶" : "置顶备忘录", () => { x.Pinned = !x.Pinned; store.Save(x); Fill(); });
++                        else Item(menu, x.Due.HasValue ? "修改截止日期…" : "设置截止日期…", () => DueDialogFor(x));
++                        if (!memoTab && x.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(x, null));
+                         Item(menu, memoTab ? "复制为步骤草稿" : "复制为备忘录", () => { Open(x); if (note == x) DuplicateAs(); });
+                         menu.Items.Add(new Separator()); Item(menu, "删除", () => Clear(new[] { x })); menu.IsOpen = true;
+                     });
+@@ -171,6 +177,20 @@ partial class PanelWindow
+                     var time = Txt(when, 12, false, Muted);
+                     time.Margin = new Thickness(0, 0, 10, 0);
+                     Add(meta, time, Dock.Left);
++                    if (!memoTab && x.Due is { } deadline)
++                    {
++                        bool late = x.Overdue;
++                        var dueLabel = Txt((late ? "逾期 " : "") + Deadlines.When(deadline, DateTime.Today) + " " + deadline.ToString("HH:mm"), 11.5, true, late ? Tone("Danger") : Strong);
++                        var chip = Rounded(Line(DrawIcon("calendar", late ? Tone("Danger") : Body, 11), Spaced(dueLabel, 3)), late ? Tint : Soft, 6);
++                        chip.Padding = new Thickness(6, 0, 6, 0);
++                        chip.Margin = new Thickness(0, 0, 10, 0);
++                        chip.VerticalAlignment = VerticalAlignment.Center;
++                        chip.Cursor = Cursors.Hand;
++                        chip.ToolTip = Deadlines.Describe(deadline, DateTime.Now) + "\n点击修改截止日期";
++                        System.Windows.Automation.AutomationProperties.SetName(chip, "截止 " + dueLabel.Text);
++                        chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; DueDialogFor(x); };
++                        Add(meta, chip, Dock.Left);
++                    }
+                     meta.Children.Add(SearchText(detail, query, false));
+                     label.Children.Add(meta);
+                     var open = Btn("", () => Open(x));
+diff --git a/src/StepNote/UI/Editor.cs b/src/StepNote/UI/Editor.cs
+index 7097a29..af8604e 100644
+--- a/src/StepNote/UI/Editor.cs
++++ b/src/StepNote/UI/Editor.cs
+@@ -74,6 +74,7 @@ partial class PanelWindow
+         ScanParagraphs();
+         var offset = note.Offset;
+         rows.Children.Clear(); editors.Clear(); pasteHandlers.Clear(); childBadges.Clear();
++        stepDueText.Clear(); stepDueChips.Clear();
+         if (note.Rows.Count == 0) note.Rows.Add(new());
+         int start = 0, end = note.Rows.Count;
+         if (Drill)
+@@ -143,6 +144,8 @@ partial class PanelWindow
+                 void SyncCheck()
+                 {
+                     p.Done = cb.IsChecked == true;
++                    // Checking a step off retires its deadline; unchecking brings it back.
++                    p.DueDone = p.Done;
+                     cb.ToolTip = p.Done ? "标记未完成" : "标记完成";
+                     note.Finished = false;
+                     note.Index = note.Rows.IndexOf(p);
+@@ -333,6 +336,7 @@ partial class PanelWindow
+             }
+             pasteHandlers[box] = Paste;
+             var grid = new Grid(); grid.Children.Add(box); row.Children.Add(grid);
++            if (p.Step && !Paragraph && !mini && p.Due is { } stepDue) grid.Children.Add(StepDueChip(p, stepDue));
+             if (language != "")
+             {
+                 row.Margin = new Thickness(9, 0, 9, 5);
+@@ -494,6 +498,11 @@ partial class PanelWindow
+     {
+         int i = note.Rows.IndexOf(p); var m = Popup(b);
+         if (p.TopStep && CanAnalyze && Ready) Item(m, "AI 细化", () => OpenAnalysis(p));
++        if (p.Step)
++        {
++            Item(m, p.Due is { } planned ? "步骤截止： " + planned.ToString("M月d日 HH:mm") : "设置步骤截止时间…", () => QuickStepDue(p));
++            if (p.Due.HasValue) Item(m, "清除步骤截止时间", () => { Snapshot(); p.Due = null; p.DueDone = false; Changed(); Flush(); });
++        }
+         if (p.Kind != "image")
+         {
+             if (!Paragraph) Item(m, p.Step ? "取消步骤标记 / 并入上一段" : "标记为步骤", () => { Snapshot(); p.Kind = p.Step ? "text" : "step"; p.Done = false; Changed(); });
+@@ -522,6 +531,13 @@ partial class PanelWindow
+         }
+         Item(menu, "新建步骤    Ctrl + N", NewNote);
+         Item(menu, "新建备忘录    Ctrl + M", NewMemo);
++        if (!library)
++        {
++            menu.Items.Add(new Separator());
++            Item(menu, note.Due.HasValue ? "修改截止日期…" : "设置截止日期…", () => DueMenu(b, note));
++            if (note.Due.HasValue) Item(menu, "清除截止日期", () => SetDue(note, null));
++            Item(menu, "提醒与日历…", ReminderSettings);
++        }
+         if (!library && !note.Blank) Item(menu, IsMemo ? "复制为步骤草稿" : "复制为备忘录", DuplicateAs);
+         menu.Items.Add(new Separator());
+         Item(menu, "切换主题    " + Appearance.FromId(prefs.Theme).Name, () =>
+diff --git a/src/StepNote/UI/Layout.cs b/src/StepNote/UI/Layout.cs
+index 60892bf..00a61b9 100644
+--- a/src/StepNote/UI/Layout.cs
++++ b/src/StepNote/UI/Layout.cs
+@@ -14,6 +14,10 @@ partial class PanelWindow
+     ProgressBar progress = new();
+     UniformGrid milestones = new();
+     TextBlock titleHint = new();
++    Border dueChip = new();
++    TextBlock dueChipText = new();
++    readonly Dictionary<Part, TextBlock> stepDueText = new();
++    readonly List<Border> stepDueChips = new();
+     ScrollViewer scroll = new();
+     FrameworkElement? welcome;
+     StepRows rows = new();
+@@ -24,6 +28,7 @@ partial class PanelWindow
+     void Build()
+     {
+         CancelAi();
++        StartDueTicker();
+         if (!Paragraph && !IsMemo && note.Blank && note.Rows.Count == 1) note.Rows[0].Kind = "step";
+         changing = true;
+         MinWidth = edge ? 0 : mini ? 254 : 288; MinHeight = edge ? 0 : mini ? 175 : 276;
+@@ -74,6 +79,9 @@ partial class PanelWindow
+         {
+             var bar = new DockPanel();
+             Add(bar, ActionButton("left", "返回", "返回主列表  Esc", () => LeaveDrill(), Strong), Dock.Left);
++            var dueButton = ActionButton("clock", "", "设置截止日期", () => { }, Muted);
++            dueButton.Click += (_, _) => DueMenu(dueButton, note);
++            Add(bar, dueButton, Dock.Right);
+             bar.Children.Add(Txt(drillParent!.Text.Trim() is { Length: > 0 } name ? name : "未命名步骤", 12, true, Body));
+             var crumb = Rounded(bar, Soft, 8);
+             crumb.Margin = new Thickness(9, 2, 9, 4);
+@@ -83,6 +91,20 @@ partial class PanelWindow
+         Add(inside, countLine, Dock.Top);
+         counter = Txt("", 12, false, Muted);
+         Add(countLine, counter, Dock.Right);
++        // The deadline sits on the progress line, under the title, so the title itself stays
++        // exactly as it was and a long title never has to compete with the chip.
++        dueChipText = Txt("", 11.5, true, Strong);
++        dueChipText.Margin = new Thickness(0);
++        dueChip = Rounded(Line(DrawIcon("calendar", Body, 12), Spaced(dueChipText, 4)), Soft, 6);
++        dueChip.Padding = new Thickness(6, 0, 6, 0);
++        dueChip.Margin = new Thickness(0, 0, 8, 0);
++        dueChip.VerticalAlignment = VerticalAlignment.Center;
++        dueChip.Cursor = Cursors.Hand;
++        dueChip.MouseLeftButtonUp += (_, e) => { e.Handled = true; DueMenu(dueChip, note); };
++        Add(countLine, dueChip, Dock.Left);
++        // The first open never passes through UpdateCount, so the chip starts from the note's
++        // current deadline instead of lingering from the previous build.
++        RefreshDue();
+         progress = new()
+         {
+             Minimum = 0, Style = Look("Progress"), Margin = new Thickness(0, 0, 12, 0),
+@@ -105,6 +127,7 @@ partial class PanelWindow
+         changing = false; Visuals();
+         Render();
+     }
++    /// <summary>Title editor with its resting label, plus the step navigator on the right.</summary>
+     void TitleBar(DockPanel inside)
+     {
+         var top = new DockPanel { Margin = new Thickness(6, 0, 9, 5) };
+@@ -142,6 +165,11 @@ partial class PanelWindow
+         RefreshTitle();
+         top.Children.Add(grid);
+     }
++    static TextBlock Spaced(TextBlock text, double left)
++    {
++        text.Margin = new Thickness(left, 0, 0, 0);
++        return text;
++    }
+ 
+     void RefreshTitle()
+     {
+@@ -177,6 +205,7 @@ partial class PanelWindow
+         counter.Foreground = count == total ? Success : Muted;
+         RefreshMilestones(total);
+         counter.Text = Drill ? $"子步骤 {count}/{total}" : total == 0 ? "自由笔记" : $"已完成 {count}/{total}";
++        RefreshDue();
+         RefreshNavigation();
+     }
+     void Status(string message)
+diff --git a/src/StepNote/UI/Library.cs b/src/StepNote/UI/Library.cs
+index e947974..97fbb24 100644
+--- a/src/StepNote/UI/Library.cs
++++ b/src/StepNote/UI/Library.cs
+@@ -18,6 +18,7 @@ partial class PanelWindow
+             if (note.Type != "模板" && !note.Blank) prefs.Last = note.Id;
+             store.Save(); dirty = false;
+             if (!mini && !passing) Status(note.Type + " · 已保存");
++            RefreshStepHint();
+             return true;
+         }
+         catch (Exception ex)
+diff --git a/src/StepNote/UI/PanelWindow.cs b/src/StepNote/UI/PanelWindow.cs
+index 9047656..6af98f0 100644
+--- a/src/StepNote/UI/PanelWindow.cs
++++ b/src/StepNote/UI/PanelWindow.cs
+@@ -14,6 +14,10 @@ partial class PanelWindow : Window
+     TrayIcon? tray;
+     HotkeyRegistration? keys;
+     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(420) };
++    ReminderEngine? reminders;
++    Notifier? notifier;
++    readonly DispatcherTimer reminderTimer = new() { Interval = TimeSpan.FromSeconds(20) };
++    DateTime lastSweep = DateTime.MinValue;
+ 
+     bool ShowKeyRegistered => keys?.ShowRegistered == true;
+     bool PassKeyRegistered => keys?.PassRegistered == true;
+@@ -46,7 +50,7 @@ partial class PanelWindow : Window
+             if (!test) CreateTray();
+         };
+         Loaded += (_, _) => StartTray();
+-        Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); };
++        Closed += (_, _) => { keys?.Unregister(); tray?.Dispose(); notifier?.Dispose(); };
+         Closing += (_, e) => { CancelAi(); closing = true; if (!Flush()) { closing = false; e.Cancel = true; } };
+         SizeChanged += (_, _) => Remember(); LocationChanged += (_, _) => Remember();
+         
+@@ -99,7 +103,9 @@ partial class PanelWindow : Window
+     void CreateTray()
+     {
+         if (testing || tray != null) return;
+-        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close);
++        tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close, () => { Restore(); ReminderSettings(); });
++        notifier = new Notifier(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), OpenFromNotice);
++        StartReminders();
+         try
+         {
+             // If the exe was moved after the user enabled autostart, point the entry at the new path.
+@@ -175,6 +181,7 @@ partial class PanelWindow : Window
+     public void StartTray(bool showEditor = true)
+     {
+         if (!loaded) { loaded = true; BindKeys(); }
++        if (reminders != null) RefreshTrayText();
+         // At sign-in the tray and hotkeys are enough. Defer editor layout and image decoding.
+         if (!showEditor || Content != null) return;
+         Build(); Visuals();
+diff --git a/src/StepNote/UI/ReminderTick.cs b/src/StepNote/UI/ReminderTick.cs
+new file mode 100644
+index 0000000..6488b0b
+--- /dev/null
++++ b/src/StepNote/UI/ReminderTick.cs
+@@ -0,0 +1,93 @@
++using System.Windows.Threading;
++namespace StepNote;
++
++partial class PanelWindow
++{
++    /// <summary>
++    /// Reminder timing runs off one 20-second timer instead of a timer per deadline, so a sleeping
++    /// machine catches up right after waking. The first sweep waits two minutes so sign-in does not
++    /// interrupt the user, and an overdue daily report is sent once per day.
++    /// </summary>
++    void StartReminders()
++    {
++        if (reminders != null)
++        {
++            reminders.Lead = prefs.Lead;
++            reminders.Scope = prefs.RemindScope;
++            return;
++        }
++        reminders = new ReminderEngine(prefs.RemindScope == "session" ? null : string.Join('\n', prefs.Raised))
++        {
++            Lead = prefs.Lead,
++            Scope = prefs.RemindScope,
++            NotBefore = DateTime.Now.AddMinutes(2)
++        };
++        lastSweep = DateTime.Today.AddHours(8).AddMinutes(30);
++        if (DateTime.Now >= lastSweep) lastSweep = DateTime.Now.AddMinutes(2);
++        reminderTimer.Tick += (_, _) => ReminderTick();
++        reminderTimer.Start();
++        // Draw the calendar feed once at start so Windows Calendar always sees current deadlines.
++        PushCalendar();
++    }
++
++    void ReminderTick()
++    {
++        if (reminders == null || !prefs.Remind) return;
++        var now = DateTime.Now;
++        bool sweep = now >= lastSweep;
++        if (sweep) lastSweep = now.Date.AddHours(8).AddMinutes(30) > now ? now.Date.AddHours(8).AddMinutes(30) : now.Date.AddDays(1).AddHours(8).AddMinutes(30);
++        var due = reminders.Collect(now, store.Notes.ToList(), sweep);
++        if (due.Count == 0) { if (sweep) SaveReminderHistory(); return; }
++        foreach (var reminder in due)
++        {
++            bool centered = notifier?.Show(reminder.Title, reminder.Body, reminder.NoteId) ?? false;
++            // Without a notifier (verification runs) the reminder still shows in the status line.
++            if (!centered && notifier == null) Status(reminder.Title + " · " + reminder.Body);
++        }
++        SaveReminderHistory();
++    }
++
++    void SaveReminderHistory()
++    {
++        if (reminders == null || prefs.RemindScope == "session") return;
++        var keys = prefs.Raised.Concat(reminders.Serialize().Split('\n', StringSplitOptions.RemoveEmptyEntries)).Distinct().TakeLast(400).ToList();
++        if (keys.Count == prefs.Raised.Count && keys.SequenceEqual(prefs.Raised)) return;
++        prefs.Raised = keys;
++        try { store.Save(); } catch (Exception) { }
++    }
++
++    /// <summary>A reminder was clicked: bring the window back with that note loaded.</summary>
++    void OpenFromNotice(string noteId)
++    {
++        Restore();
++        var target = store.Notes.FirstOrDefault(n => n.Id == noteId);
++        if (target == null) return;
++        if (mini) Mini();
++        if (library) Library();
++        Open(target);
++        note.Index = Math.Max(0, note.Rows.FindIndex(p => p.Step && !p.Done));
++        if (!mini) NavigateTo(note.Index);
++    }
++
++    /// <summary>Tray tooltip names the next deadline so it is visible without opening the window.</summary>
++    void RefreshTrayText()
++    {
++        if (tray == null) return;
++        var next = store.Notes.Where(n => n.Due.HasValue && !n.Complete && n.Type != "模板").OrderBy(n => n.Due).FirstOrDefault();
++        tray.SetText(next?.Due is { } due ? $"StepNote · {next.Label} {Deadlines.When(due, DateTime.Now)} {due:HH:mm}" : "StepNote · 步骤贴");
++    }
++
++    void RefreshStatus()
++    {
++        var late = store.Notes.Count(n => n.Overdue);
++        if (late > 0 && !library) Status($"{late} 个待办已逾期");
++    }
++
++    /// <summary>The footer mentions a late or upcoming step deadline in the open note.</summary>
++    void RefreshStepHint()
++    {
++        if (mini || library || passing || note.Blank) return;
++        var hint = StepSummary(note);
++        if (hint.Length > 0) Status(hint);
++    }
++}
+diff --git a/src/StepNote/UI/Reminders.cs b/src/StepNote/UI/Reminders.cs
+new file mode 100644
+index 0000000..8561983
+--- /dev/null
++++ b/src/StepNote/UI/Reminders.cs
+@@ -0,0 +1,153 @@
++namespace StepNote;
++partial class PanelWindow
++{
++    /// <summary>Reminder lead time, scope, and the ways a deadline reaches Windows.</summary>
++    void ReminderSettings()
++    {
++        var dialog = new Window
++        {
++            Title = "StepNote · 提醒与日历", Owner = this, Width = 372, SizeToContent = SizeToContent.Height,
++            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
++            Background = Paper, FontFamily = FontFamily, UseLayoutRounding = true
++        };
++        var p = new StackPanel { Margin = new Thickness(22, 19, 22, 18) };
++        dialog.Content = p;
++        p.Children.Add(Txt("提醒与日历", 18, true));
++        var caption = Txt("到期前，StepNote 会在 Windows 通知中心弹出提醒；也可以把截止日期同步到系统日历。", 12, false, Muted);
++        caption.Margin = new Thickness(0, 5, 0, 13);
++        caption.TextWrapping = TextWrapping.Wrap;
++        p.Children.Add(caption);
++
++        var on = new CheckBox { Content = "在 Windows 通知中心提醒我", IsChecked = prefs.Remind, FontSize = 13, Margin = new Thickness(0, 2, 0, 10), VerticalContentAlignment = VerticalAlignment.Center };
++        System.Windows.Automation.AutomationProperties.SetName(on, "启用提醒");
++        p.Children.Add(on);
++
++        var leadRow = new DockPanel { Margin = new Thickness(0, 2, 0, 10) };
++        p.Children.Add(leadRow);
++        Add(leadRow, Txt("提前提醒", 13), Dock.Left);
++        var leads = new[] { 0, 10, 30, 60, 180, 1440 };
++        var leadLabels = leads.Select(m => m == 0 ? "到点时提醒" : m == 1440 ? "提前 1 天" : m < 60 ? $"提前 {m} 分钟" : $"提前 {m / 60} 小时").ToList();
++        var lead = new ComboBox
++        {
++            Width = 128, HorizontalAlignment = HorizontalAlignment.Right, Height = 28,
++            VerticalContentAlignment = VerticalAlignment.Center,
++            ItemsSource = leadLabels,
++            SelectedIndex = Math.Max(0, Array.IndexOf(leads, prefs.Lead))
++        };
++        System.Windows.Automation.AutomationProperties.SetName(lead, "提前提醒时间");
++        Add(leadRow, lead, Dock.Right);
++
++        var scopeRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
++        p.Children.Add(scopeRow);
++        Add(scopeRow, Txt("重复提醒", 13), Dock.Left);
++        var scope = new ComboBox
++        {
++            Width = 128, HorizontalAlignment = HorizontalAlignment.Right, Height = 28,
++            VerticalContentAlignment = VerticalAlignment.Center,
++            ItemsSource = new[] { "每次启动重新提醒", "提醒过就不再提醒" }.ToList(),
++            SelectedIndex = prefs.RemindScope == "session" ? 0 : 1
++        };
++        System.Windows.Automation.AutomationProperties.SetName(scope, "提醒是否跨启动保留");
++        Add(scopeRow, scope, Dock.Right);
++        void Sync() { lead.IsEnabled = scope.IsEnabled = on.IsChecked == true; }
++        on.Checked += (_, _) => Sync();
++        on.Unchecked += (_, _) => Sync();
++        Sync();
++
++        p.Children.Add(new Border { Height = 1, Background = Rule, Margin = new Thickness(0, 2, 0, 11) });
++        var calendar = new WrapPanel();
++        p.Children.Add(calendar);
++        var copy = Btn("复制全部截止日期", CopyFeed, false, "粘贴到 Windows 日历或其他日历");
++        var save = Btn("导出 .ics 文件…", SaveFeed, false, "保存为日历文件，可双击导入");
++        var openCalendar = Btn("打开 Windows 日历", () => OpenUrl("outlookcal:"));
++        var openFolder = Btn("打开数据文件夹", OpenDataFolder);
++        foreach (var b in new[] { copy, save, openCalendar, openFolder })
++        {
++            b.FontSize = 12.5;
++            b.Margin = new Thickness(0, 0, 6, 8);
++            b.Foreground = Strong;
++            b.Background = Soft;
++            calendar.Children.Add(b);
++        }
++        var note = Txt("复制后可在 Windows 日历中「粘贴」，或双击导出的 .ics 文件导入。完成后请按「保存设置」刷新日历文件。", 11.5, false, Muted);
++        note.TextWrapping = TextWrapping.Wrap;
++        note.Margin = new Thickness(0, 2, 0, 0);
++        p.Children.Add(note);
++
++        var buttons = Line();
++        buttons.HorizontalAlignment = HorizontalAlignment.Right;
++        buttons.Margin = new Thickness(0, 14, 0, 0);
++        var cancel = Btn("取消", dialog.Close);
++        cancel.Margin = new Thickness(0, 0, 8, 0);
++        cancel.IsCancel = true;
++        buttons.Children.Add(cancel);
++        var apply = Btn("保存设置", () =>
++        {
++            prefs.Remind = on.IsChecked == true;
++            prefs.Lead = leads[Math.Max(0, lead.SelectedIndex)];
++            prefs.RemindScope = scope.SelectedIndex == 0 ? "session" : "remembered";
++            if (prefs.RemindScope == "session") reminders?.Reset();
++            if (reminders != null)
++            {
++                reminders.Lead = prefs.Lead;
++                reminders.Scope = prefs.RemindScope;
++            }
++            Dirty(false);
++            PushCalendar();
++            dialog.Close();
++            Build();
++            Status(prefs.Remind ? $"提醒已开启：{leadLabels[Math.Max(0, lead.SelectedIndex)]}" : "提醒已关闭");
++        }, true);
++        apply.IsDefault = true;
++        buttons.Children.Add(apply);
++        p.Children.Add(buttons);
++        dialog.ShowDialog();
++    }
++
++    /// <summary>Puts the calendar feed on the clipboard, where Windows Calendar can paste it as appointments.</summary>
++    void CopyFeed()
++    {
++        try
++        {
++            var feed = CalendarExport.Feed(CalendarExport.Eligible(store.Notes), DateTime.Now, prefs.Lead.ToString());
++            var data = new DataObject();
++            data.SetData(DataFormats.UnicodeText, feed);
++            data.SetData("text/calendar", feed);
++            Clipboard.SetDataObject(data, true);
++            Status(CalendarExport.Eligible(store.Notes).Any() ? "已复制截止日期，可粘贴到 Windows 日历" : "没有需要同步的截止日期");
++        }
++        catch (ExternalException)
++        {
++            Status("剪贴板被占用，请稍后再试");
++        }
++    }
++
++    static bool AndroidVerbal(string _) => false;
++
++    void SaveFeed()
++    {
++        var items = CalendarExport.Eligible(store.Notes).ToList();
++        if (items.Count == 0) { Status("没有需要同步的截止日期"); return; }
++        var dlg = new Microsoft.Win32.SaveFileDialog
++        {
++            Filter = "日历文件 (*.ics)|*.ics", FileName = "StepNote-截止日期.ics",
++            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
++        };
++        if (dlg.ShowDialog(this) != true) return;
++        CalendarExport.Save(dlg.FileName, CalendarExport.Feed(items, DateTime.Now, prefs.Lead.ToString()));
++        Status($"已导出 {items.Count} 个截止日期");
++    }
++
++    static void OpenDataFolder()
++    {
++        try
++        {
++            Directory.CreateDirectory(AppPaths.DataDirectory);
++            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", '"' + AppPaths.DataDirectory + '"') { UseShellExecute = true });
++        }
++        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
++        {
++            MessageBox.Show("无法打开数据文件夹。\n" + ex.Message, "StepNote", MessageBoxButton.OK, MessageBoxImage.Warning);
++        }
++    }
++}
+diff --git a/src/StepNote/UI/TestHooks.cs b/src/StepNote/UI/TestHooks.cs
+new file mode 100644
+index 0000000..66e69f1
+--- /dev/null
++++ b/src/StepNote/UI/TestHooks.cs
+@@ -0,0 +1,46 @@
++namespace StepNote;
++
++/// <summary>Hooks the UI tests use to drive the real window without going through dialogs.</summary>
++partial class PanelWindow
++{
++    internal Note NoteForTest => note;
++    internal string DueChipForTest => dueChip.IsVisible ? DueLabel() : "";
++    internal int StepChipCountForTest => stepDueChips.Count;
++    internal bool DueChipExists => dueChip.Parent != null;
++    internal bool BlankForTest => note.Blank;
++
++    internal void LoadNoteForTest(Note n) => Open(n);
++    /// <summary>A fresh draft built exactly like the app's first open (no Open() call involved).</summary>
++    internal void BuildFreshForTest() => Build();
++    internal void RebuildForTest() { Render(); UpdateCount(); }
++    internal void SaveForTest() => Flush();
++    internal void PushCalendarForTest() => PushCalendar();
++    internal void OpenLibraryForTest() => Library();
++
++    /// <summary>Text shown on the deadline chip, as the user reads it.</summary>
++    internal string DueLabel() => dueChipText.Text;
++
++    /// <summary>Per-row text of the directory list, in the order it is drawn.</summary>
++    internal List<string> LibraryRowsForTest() => Descendants(shell)
++        .OfType<TextBlock>()
++        .Where(t => t.FontSize is >= 13.5 and <= 14.5 && t.Text.Length > 0)
++        .Select(t => t.Text)
++        .ToList();
++
++    internal List<string> LibraryHeadingsForTest() => Descendants(shell)
++        .OfType<TextBlock>()
++        .Select(t => t.Text)
++        .Where(t => t is "接下来" or "进行中" or "最近编辑" or "置顶")
++        .ToList();
++
++    static IEnumerable<DependencyObject> Descendants(DependencyObject root)
++    {
++        int count = VisualTreeHelper.GetChildrenCount(root);
++        for (int i = 0; i < count; i++)
++        {
++            var child = VisualTreeHelper.GetChild(root, i);
++            yield return child;
++            foreach (var deep in Descendants(child)) yield return deep;
++        }
++    }
++}
+diff --git a/src/StepNote/UI/TrayIcon.cs b/src/StepNote/UI/TrayIcon.cs
+index 50a1efc..238f006 100644
+--- a/src/StepNote/UI/TrayIcon.cs
++++ b/src/StepNote/UI/TrayIcon.cs
+@@ -11,12 +11,13 @@ sealed class TrayIcon : IDisposable
+ 
+     public TrayIcon(
+         Action restore, Action showKeys, Func<(bool Enabled, string? Other)> startupState, Action<bool> setStartup,
+-        Action openStartupFolder, Action checkUpdates, Action exit)
++        Action openStartupFolder, Action checkUpdates, Action exit, Action? reminderSettings = null)
+     {
+         this.startupState = startupState;
+         menu = new Forms.ContextMenuStrip();
+         menu.Items.Add("显示并解除穿透", null, (_, _) => restore());
+         menu.Items.Add("快捷键设置", null, (_, _) => showKeys());
++        if (reminderSettings != null) menu.Items.Add("提醒与日历…", null, (_, _) => reminderSettings());
+         startupItem = new Forms.ToolStripMenuItem("开机自动启动");
+         startupItem.Click += (_, _) => setStartup(!startupItem.Checked);
+         menu.Items.Add(startupItem);
+@@ -61,6 +62,12 @@ sealed class TrayIcon : IDisposable
+         }
+     }
+ 
++    /// <summary>Updates the tooltip; the shell accepts at most 127 characters.</summary>
++    public void SetText(string text)
++    {
++        try { icon.Text = text.Length > 127 ? text[..127] : text; } catch (ArgumentException) { }
++    }
++
+     public void Dispose()
+     {
+         icon.Dispose();
+diff --git a/tests/StepNote.Tests/CalendarExportTests.cs b/tests/StepNote.Tests/CalendarExportTests.cs
+new file mode 100644
+index 0000000..46e60bf
+--- /dev/null
++++ b/tests/StepNote.Tests/CalendarExportTests.cs
+@@ -0,0 +1,89 @@
++using System.Text.RegularExpressions;
++using Xunit;
++
++namespace StepNote.Tests;
++
++public class CalendarExportTests
++{
++    static readonly DateTime Now = new(2026, 3, 4, 9, 0, 0);
++
++    static Note Item(string title, DateTime? due, string type = "任务", bool finished = false) => new()
++    {
++        Title = title, Type = type, Due = due, Finished = finished,
++        Rows = new List<Part> { new("a", "step") { Done = true }, new("b", "step") }
++    };
++
++    [Fact]
++    public void OnlyOpenNotesWithDeadlinesAreExported()
++    {
++        var notes = new[]
++        {
++            Item("有截止", Now.AddDays(1)),
++            Item("没有截止", null),
++            Item("已完成", Now.AddDays(1), finished: true),
++            Item("模板", Now.AddDays(1), type: "模板")
++        };
++        var eligible = CalendarExport.Eligible(notes);
++        Assert.Single(eligible);
++        Assert.Equal("有截止", eligible[0].Title);
++    }
++
++    [Fact]
++    public void FeedIsAValidOrderedCalendar()
++    {
++        var feed = CalendarExport.Feed(new[] { Item("后", Now.AddDays(2)), Item("先", Now.AddDays(1)) }, Now);
++        Assert.StartsWith("BEGIN:VCALENDAR\r\n", feed);
++        Assert.EndsWith("END:VCALENDAR\r\n", feed);
++        Assert.Contains("VERSION:2.0", feed);
++        Assert.DoesNotContain("\n\n", feed.Replace("\r\n", "\n"));
++        Assert.True(feed.IndexOf("SUMMARY:截止：先", StringComparison.Ordinal) < feed.IndexOf("SUMMARY:截止：后", StringComparison.Ordinal));
++        Assert.Equal(2, feed.Split("BEGIN:VEVENT").Length - 1);
++        Assert.Equal(2, feed.Split("END:VEVENT").Length - 1);
++        Assert.Contains("DTSTART;VALUE=DATE:" + Now.AddDays(1).ToString("yyyyMMdd"), feed);
++        Assert.Contains("DTEND;VALUE=DATE:" + Now.AddDays(2).ToString("yyyyMMdd"), feed);
++        Assert.Contains("BEGIN:VALARM", feed);
++        Assert.Contains("进度 1/2 步", feed);
++    }
++
++    [Fact]
++    public void UidIsStableSoWindowsCalendarUpdatesInsteadOfDuplicating()
++    {
++        var note = Item("稳定", Now.AddDays(1));
++        var first = CalendarExport.Feed(new[] { note }, Now);
++        var second = CalendarExport.Feed(new[] { note }, Now.AddHours(1));
++        string Uid(string feed) => Regex.Match(feed, "UID:(.+)").Groups[1].Value.Trim();
++        Assert.Equal(Uid(first), Uid(second));
++        Assert.Contains(note.Id, Uid(first));
++    }
++
++    [Fact]
++    public void TextIsEscapedAndFolded()
++    {
++        Assert.Equal("a\\,b\\;c\\nd", CalendarExport.Escape("a,b;c\nd"));
++        Assert.Equal("back\\\\slash", CalendarExport.Escape("back\\slash"));
++        var longLine = "SUMMARY:" + new string('中', 60);
++        var folded = CalendarExport.Fold(longLine);
++        foreach (var line in folded.Split("\r\n")) Assert.True(System.Text.Encoding.UTF8.GetByteCount(line) <= 75, line);
++        // Unfolding the soft breaks must give the original text back.
++        Assert.Equal(longLine, folded.Replace("\r\n ", ""));
++    }
++
++    [Fact]
++    public void EmptyFeedStillClosesCleanly()
++    {
++        var feed = CalendarExport.Feed(Array.Empty<Note>(), Now);
++        Assert.Contains("BEGIN:VCALENDAR", feed);
++        Assert.DoesNotContain("BEGIN:VEVENT", feed);
++        Assert.EndsWith("END:VCALENDAR\r\n", feed);
++    }
++
++    [Fact]
++    public void ToastXmlEscapesUserText()
++    {
++        var xml = Notifier.Payload("到期 <提醒>", "A & B \"quoted\"", "note-1");
++        Assert.Contains("到期 &lt;提醒&gt;", xml);
++        Assert.Contains("A &amp; B &quot;quoted&quot;", xml);
++        Assert.Contains("launch=\"note-1\"", xml);
++        Assert.StartsWith("<toast", xml);
++    }
++}
+diff --git a/tests/StepNote.Tests/DeadlineTests.cs b/tests/StepNote.Tests/DeadlineTests.cs
+new file mode 100644
+index 0000000..22e8ed8
+--- /dev/null
++++ b/tests/StepNote.Tests/DeadlineTests.cs
+@@ -0,0 +1,89 @@
++using Xunit;
++using static StepNote.Deadlines;
++
++namespace StepNote.Tests;
++
++public class DeadlineTests
++{
++    static readonly DateTime Now = new(2026, 3, 4, 9, 0, 0); // Wednesday morning
++
++    [Theory]
++    [InlineData("今天 18:00", 2026, 3, 4, 18, 0)]
++    [InlineData("今天18:00", 2026, 3, 4, 18, 0)]
++    [InlineData("明天 09:30", 2026, 3, 5, 9, 30)]
++    [InlineData("明日9点", 2026, 3, 5, 9, 0)]
++    [InlineData("后天 10:15", 2026, 3, 6, 10, 15)]
++    [InlineData("2026-03-10 14:00", 2026, 3, 10, 14, 0)]
++    [InlineData("2026/3/10", 2026, 3, 10, 18, 0)]
++    [InlineData("3月10日 18:00", 2026, 3, 10, 18, 0)]
++    [InlineData("3/10", 2026, 3, 10, 18, 0)]
++    [InlineData("明天下午3点", 2026, 3, 5, 15, 0)]
++    [InlineData("今天 18：00", 2026, 3, 4, 18, 0)]
++    [InlineData("晚上8点30", 2026, 3, 4, 20, 30)]
++    [InlineData("３月１０日 １８：００", 2026, 3, 10, 18, 0)]
++    public void ParsesCommonPhrases(string text, int y, int m, int d, int h, int min)
++    {
++        Assert.Equal(new DateTime(y, m, d, h, min, 0), Parse(text, Now));
++    }
++
++    [Fact]
++    public void UnreadableOrImpossibleTextIsRejectedRatherThanGuessed()
++    {
++        Assert.Null(Parse("明天 25:00", Now));
++        Assert.Null(Parse("3月32日", Now));
++        Assert.Null(Parse("下周见", Now));
++        Assert.Null(Parse("   ", Now));
++    }
++
++    [Fact]
++    public void WordingReadsNaturally()
++    {
++        Assert.Equal("今天 12:00 截止 · 还剩 3 小时", Describe(new DateTime(2026, 3, 4, 12, 0, 0), Now));
++        Assert.Equal("明天 09:30 截止 · 还剩 1 天", Describe(new DateTime(2026, 3, 5, 9, 30, 0), Now));
++        Assert.Equal("无截止日期", Describe(null, Now));
++        Assert.StartsWith("昨天 18:00 已截止 · 已逾期", Describe(new DateTime(2026, 3, 3, 18, 0, 0), Now));
++    }
++
++    [Fact]
++    public void BareTimeRollsOverToTomorrowOnceItHasPassed()
++    {
++        Assert.Equal(new DateTime(2026, 3, 4, 20, 0, 0), Parse("20:00", Now));
++        Assert.Equal(new DateTime(2026, 3, 5, 8, 0, 0), Parse("8:00", Now));
++        Assert.Equal(new DateTime(2026, 3, 4, 16, 0, 0), Parse("下午4点", Now));
++    }
++
++    [Fact]
++    public void RoundingKeepsFiveMinuteSteps()
++    {
++        Assert.Equal(new DateTime(2026, 3, 4, 9, 25, 0), RoundToFive(new DateTime(2026, 3, 4, 9, 27, 41)));
++        Assert.Equal(new DateTime(2026, 3, 4, 9, 30, 0), RoundToFive(new DateTime(2026, 3, 4, 9, 30, 59)));
++    }
++
++    [Fact]
++    public void AgeStopsAtTwoUnits()
++    {
++        Assert.Equal("2 分钟", Age(Now, Now.AddMinutes(2)));
++        Assert.Equal("3 小时", Age(Now, Now.AddHours(3)));
++        Assert.Equal("1 天 4 小时", Age(Now, Now.AddDays(1).AddHours(4)));
++        Assert.Equal("不到 1 分钟", Age(Now, Now));
++        Assert.Equal("不到 1 分钟", Age(Now.AddHours(1), Now));
++    }
++
++    [Fact]
++    public void ShortLabelFitsTheNarrowWindow()
++    {
++        Assert.Equal("45 分钟", Short(Now.AddMinutes(45), Now));
++        Assert.Equal("2 小时", Short(Now.AddHours(2), Now));
++        Assert.Equal("2 天", Short(Now.AddDays(2), Now));
++        Assert.Equal("3月20日", Short(Now.AddDays(16), Now));
++    }
++
++    [Fact]
++    public void LeadLabelsReadNaturally()
++    {
++        Assert.Equal("到期时", Lead(TimeSpan.Zero));
++        Assert.Equal("10 分钟前", Lead(TimeSpan.FromMinutes(10)));
++        Assert.Equal("1 小时前", Lead(TimeSpan.FromHours(1)));
++        Assert.Equal("1 天前", Lead(TimeSpan.FromDays(1)));
++    }
++}
+diff --git a/tests/StepNote.Tests/DeadlineWindowTest.cs b/tests/StepNote.Tests/DeadlineWindowTest.cs
+new file mode 100644
+index 0000000..43996df
+--- /dev/null
++++ b/tests/StepNote.Tests/DeadlineWindowTest.cs
+@@ -0,0 +1,177 @@
++using System.IO;
++using System.Windows;
++using System.Windows.Media;
++using System.Windows.Media.Imaging;
++using System.Windows.Threading;
++using Xunit;
++
++namespace StepNote.Tests;
++
++/// <summary>
++/// Drives the real floating window in a throwaway data folder, the same way the app's --verify
++/// switch does, and keeps screenshots so the deadline surfaces can be reviewed visually.
++/// The whole file is one test: a single WPF Application and dispatcher thread per process.
++/// </summary>
++public class DeadlineWindowTest
++{
++    const string TaskType = "\u4efb\u52a1";
++    static readonly string Output = Path.Combine(Path.GetTempPath(), "stepnote-ui");
++
++    static void Capture(Window window, string name)
++    {
++        Directory.CreateDirectory(Output);
++        window.UpdateLayout();
++        var dpi = VisualTreeHelper.GetDpi(window);
++        var shot = new RenderTargetBitmap(
++            (int)Math.Ceiling(window.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(window.ActualHeight * dpi.DpiScaleY),
++            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
++        shot.Render(window);
++        var encoder = new PngBitmapEncoder();
++        encoder.Frames.Add(BitmapFrame.Create(shot));
++        using var stream = File.Create(Path.Combine(Output, name + ".png"));
++        encoder.Save(stream);
++    }
++
++    static string NewDataFolder()
++    {
++        var dir = Path.Combine(Path.GetTempPath(), "stepnote-ui-data", Guid.NewGuid().ToString("N"));
++        Directory.CreateDirectory(dir);
++        return dir;
++    }
++
++    [Fact]
++    public void DeadlineSurfacesRenderPersistAndList()
++    {
++        Exception? failure = null;
++        var thread = new Thread(() =>
++        {
++            try
++            {
++                SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
++                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
++                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/StepNote;component/UI/Theme.xaml", UriKind.Relative) });
++                Appearance.FromId("A").Apply();
++
++                // 0. The very first launch builds the editor for an empty draft, as Program does.
++                var first = NewDataFolder();
++                AppPaths.Use(first);
++                using (var store = new Store(first))
++                {
++                    var splash = new PanelWindow(store, true);
++                    splash.StartTray();
++                    splash.Show();
++                    splash.BuildFreshForTest();
++                    Capture(splash, "deadline-first-launch");
++                    Assert.True(splash.DueChipExists, "the progress line carries the deadline chip");
++                    Assert.Equal("", splash.DueChipForTest);
++                    splash.Close();
++                }
++
++                // 1. A note with a deadline shows it under the title, plus per-step chips.
++                var dir = NewDataFolder();
++                AppPaths.Use(dir);
++                using (var store = new Store(dir))
++                {
++                    var window = new PanelWindow(store, true) { Left = 40, Top = 40, Width = 386, Height = 514 };
++                    window.Show();
++                    var note = new Note { Title = "月度报表导出", Type = TaskType, Rows = Import.Parse("1. 打开明细表\n2. 筛选本月\n3. 核对范围\n4. 保存工作簿") };
++                    window.LoadNoteForTest(note);
++                    note.Due = DateTime.Today.AddHours(18) > DateTime.Now ? DateTime.Today.AddHours(18) : DateTime.Today.AddHours(23);
++                    note.Rows[1].Due = note.Due.Value.AddHours(-1);
++                    note.Rows[2].Due = note.Due.Value.AddHours(-1);
++                    window.RebuildForTest();
++                    window.UpdateLayout();
++                    Capture(window, "deadline-chip");
++                    Assert.Equal($"{Deadlines.When(note.Due.Value, DateTime.Now)} {note.Due.Value:HH:mm}", window.DueChipForTest);
++                    // Only the steps that carry a deadline get a chip: two of the four here.
++                    Assert.Equal(2, window.StepChipCountForTest);
++
++                    window.SaveForTest();
++                    using (var reopened = new Store(dir))
++                    {
++                        var saved = reopened.Notes.Single(n => n.Id == note.Id);
++                        Assert.Equal(note.Due, saved.Due);
++                        Assert.Equal(note.Rows[1].Due, saved.Rows[1].Due);
++                    }
++
++                    // The calendar feed is written beside the database and names the note.
++                    window.PushCalendarForTest();
++                    Assert.True(File.Exists(AppPaths.RemindersCalendar), AppPaths.RemindersCalendar);
++                    var feed = File.ReadAllText(AppPaths.RemindersCalendar);
++                    Assert.Contains("BEGIN:VEVENT", feed);
++                    Assert.Contains("SUMMARY:", feed);
++                    Assert.Contains(note.Label, feed);
++
++                    note.Due = DateTime.Now.AddHours(-2);
++                    window.RebuildForTest();
++                    window.UpdateLayout();
++                    Capture(window, "deadline-late");
++                    Assert.StartsWith("逾期", window.DueChipForTest);
++                    window.Close();
++                }
++
++                // 2. A title typed in the first row (title field still empty) opens intact: the
++                //    extra count refresh in Build() must not overwrite the title.
++                dir = NewDataFolder();
++                AppPaths.Use(dir);
++                using (var store = new Store(dir))
++                {
++                    var window = new PanelWindow(store, true);
++                    window.Show();
++                    var typed = new Note { Type = TaskType, Rows = Import.Parse("核对数据") };
++                    typed.Title = typed.Label;
++                    window.LoadNoteForTest(typed);
++                    Assert.Equal("核对数据", window.NoteForTest.Title);
++                    Assert.Equal("核对数据", window.NoteForTest.Label);
++                    window.Close();
++                }
++
++                // 3. A note without a deadline shows no chip at all.
++                dir = NewDataFolder();
++                AppPaths.Use(dir);
++                using (var store = new Store(dir))
++                {
++                    var window = new PanelWindow(store, true);
++                    window.Show();
++                    Assert.Equal("", window.DueChipForTest);
++                    window.Close();
++                }
++
++                // 4. The directory lists notes with a deadline in deadline order.
++                dir = NewDataFolder();
++                AppPaths.Use(dir);
++                using (var store = new Store(dir))
++                {
++                    const string none = "no-deadline-note";
++                    const string later = "later-note";
++                    const string sooner = "sooner-note";
++                    store.Notes.Add(new Note { Title = none, Type = TaskType, Rows = Import.Parse("1. something") });
++                    store.Notes.Add(new Note { Title = later, Type = TaskType, Due = DateTime.Today.AddDays(3).AddHours(9), Rows = Import.Parse("1. later") });
++                    store.Notes.Add(new Note { Title = sooner, Type = TaskType, Due = DateTime.Today.AddDays(1).AddHours(11), Rows = Import.Parse("1. sooner") });
++                    var window = new PanelWindow(store, true) { Width = 420, Height = 600 };
++                    window.Show();
++                    window.OpenLibraryForTest();
++                    window.UpdateLayout();
++                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
++                    Capture(window, "deadline-library");
++
++                    var rows = window.LibraryRowsForTest();
++                    var headings = window.LibraryHeadingsForTest();
++                    // Notes with a deadline come first, nearest first; the rest keep the recency order.
++                    Assert.True(rows.IndexOf(sooner) < rows.IndexOf(later), string.Join(" | ", rows));
++                    Assert.Contains(none, rows);
++                    Assert.True(headings.Count > 0, "the directory still groups its notes");
++                    window.Close();
++                }
++            }
++            catch (Exception ex)
++            {
++                failure = ex;
++            }
++        });
++        thread.SetApartmentState(ApartmentState.STA);
++        thread.Start();
++        thread.Join();
++        if (failure != null) throw new Exception(failure.ToString());
++    }
++}
+diff --git a/tests/StepNote.Tests/NotifierTests.cs b/tests/StepNote.Tests/NotifierTests.cs
+new file mode 100644
+index 0000000..bd24992
+--- /dev/null
++++ b/tests/StepNote.Tests/NotifierTests.cs
+@@ -0,0 +1,60 @@
++using Xunit;
++
++namespace StepNote.Tests;
++
++/// <summary>
++/// The notifier cannot raise a real Windows toast inside the test host, so its delivery seam is
++/// exercised instead: success, failure fallback, and the payload Windows would be given.
++/// </summary>
++public class NotifierTests
++{
++    [Fact]
++    public void SuccessfulDeliveryDoesNotFallBack()
++    {
++        int sent = 0;
++        var notifier = new Notifier((title, body, id) => { sent++; return true; }, _ => { });
++        Assert.True(notifier.Show("即将到期", "月度报表 · 今天 18:00", "note-1"));
++        Assert.Equal(1, sent);
++        notifier.Dispose();
++    }
++
++    [Fact]
++    public void FailedDeliveryFallsBackQuietlyInsteadOfThrowing()
++    {
++        var notifier = new Notifier((_, _, _) => throw new InvalidOperationException("no shell"), _ => { });
++        Assert.False(notifier.Show("即将到期", "月度报表 · 今天 18:00", "note-1"));
++        notifier.Dispose();
++    }
++
++    [Fact]
++    public void WindowsRefusalAlsoFallsBack()
++    {
++        var notifier = new Notifier((_, _, _) => false, _ => { });
++        Assert.False(notifier.Show("已逾期", "报表", "note-2"));
++        notifier.Dispose();
++    }
++
++    [Fact]
++    public void ClickingAReminderOpensItsNote()
++    {
++        string? opened = null;
++        var notifier = new Notifier((_, _, _) => true, id => opened = id);
++        notifier.Show("即将到期", "月度报表", "note-3");
++        notifier.OpenForTest("note-3");
++        Assert.Equal("note-3", opened);
++        notifier.Dispose();
++    }
++
++    [Fact]
++    public void PayloadIsWellFormedToastXml()
++    {
++        var xml = Notifier.Payload("即将到期", "月度报表 · 今天 18:00 截止 · 还剩 1 小时", "abc");
++        var document = new System.Xml.XmlDocument();
++        document.LoadXml(xml);
++        var toast = document.DocumentElement!;
++        Assert.Equal("toast", toast.Name);
++        Assert.Equal("abc", toast.GetAttribute("launch"));
++        Assert.Contains("即将到期", xml);
++        Assert.Contains("还剩 1 小时", xml);
++    }
++}
+diff --git a/tests/StepNote.Tests/ReminderEngineTests.cs b/tests/StepNote.Tests/ReminderEngineTests.cs
+new file mode 100644
+index 0000000..64fe70c
+--- /dev/null
++++ b/tests/StepNote.Tests/ReminderEngineTests.cs
+@@ -0,0 +1,158 @@
++using Xunit;
++
++namespace StepNote.Tests;
++
++public class ReminderEngineTests
++{
++    static readonly DateTime Now = new(2026, 3, 4, 9, 0, 0);
++
++    static Note Open(DateTime? due, params Part[] rows) => new()
++    {
++        Title = "月度报表",
++        Type = "任务",
++        Due = due,
++        Rows = rows.Length > 0 ? rows.ToList() : new List<Part> { new Part("核对数据", "step") }
++    };
++
++    static ReminderEngine Engine(int lead = 60, DateTime? now = null, string? persisted = null) =>
++        new(persisted, () => now ?? Now) { Lead = lead };
++
++    [Fact]
++    public void SilentUntilTheLeadWindowOpens()
++    {
++        var engine = Engine(lead: 60);
++        var note = Open(Now.AddHours(3));
++        Assert.Empty(engine.Collect(Now, new[] { note }, false));
++        Assert.Empty(engine.Collect(Now.AddMinutes(119), new[] { note }, false));
++        Assert.Single(engine.Collect(Now.AddMinutes(120), new[] { note }, false));
++    }
++
++    [Fact]
++    public void OneReminderPerWindowAndNoRepeats()
++    {
++        var engine = Engine(lead: 60);
++        var note = Open(Now.AddMinutes(30));
++        Assert.Single(engine.Collect(Now, new[] { note }, false));
++        for (int i = 1; i <= 12; i++) Assert.Empty(engine.Collect(Now.AddMinutes(i * 5), new[] { note }, false));
++    }
++
++    [Fact]
++    public void ReminderTextNamesTheDeadline()
++    {
++        var engine = Engine(lead: 60);
++        var reminder = engine.Collect(Now, new[] { Open(Now.AddMinutes(15)) }, false).Single();
++        Assert.Equal("即将到期", reminder.Title);
++        Assert.Contains("月度报表", reminder.Body);
++        Assert.Contains("还剩 15 分钟", reminder.Body);
++    }
++
++    [Fact]
++    public void LeadTimeShorterThanTenMinutesStillReminds()
++    {
++        var engine = Engine(lead: 10);
++        var note = Open(Now.AddMinutes(8));
++        Assert.Single(engine.Collect(Now, new[] { note }, false));
++        Assert.Empty(engine.Collect(Now.AddMinutes(2), new[] { note }, false));
++    }
++
++    [Fact]
++    public void ZeroLeadDisablesTheWindowButNotTheSweep()
++    {
++        var engine = Engine(lead: 0);
++        Assert.Empty(engine.Collect(Now, new[] { Open(Now.AddMinutes(10)) }, false));
++        var swept = engine.Collect(Now, new[] { Open(Now.AddHours(-2)) }, true);
++        Assert.Single(swept);
++        Assert.True(swept[0].Overdue);
++    }
++
++    [Fact]
++    public void CompletedNotesAreQuiet()
++    {
++        var engine = Engine();
++        var note = Open(Now.AddMinutes(20));
++        note.Finished = true;
++        Assert.Empty(engine.Collect(Now, new[] { note }, true));
++    }
++
++    [Fact]
++    public void SkeletonDraftsAndTemplatesAreQuiet()
++    {
++        var engine = Engine(lead: 0);
++        var blank = new Note { Due = Now.AddHours(-1) };
++        Assert.Empty(engine.Collect(Now, new[] { blank }, true));
++        var template = Open(Now.AddHours(-1));
++        template.Type = "模板";
++        Assert.Empty(engine.Collect(Now, new[] { template }, true));
++    }
++
++    [Fact]
++    public void SweepReportsEachOverdueNoteOnce()
++    {
++        var engine = Engine();
++        var note = Open(Now.AddDays(-1));
++        Assert.Single(engine.Collect(Now, new[] { note }, true));
++        Assert.Empty(engine.Collect(Now, new[] { note }, true));
++    }
++
++    [Fact]
++    public void StepDeadlinesRemindAndRetireWhenTheStepIsChecked()
++    {
++        var step = new Part("上传报表", "step") { Due = Now.AddMinutes(1) };
++        var engine = Engine();
++        var note = Open(null, step);
++        Assert.Single(engine.Collect(Now.AddMinutes(1), new[] { note }, false));
++        step.DueDone = true;
++        var again = new Part("上传报表", "step") { Due = Now.AddMinutes(2) };
++        var other = Open(null, again);
++        Assert.Single(engine.Collect(Now.AddMinutes(2), new[] { other }, false));
++    }
++
++    [Fact]
++    public void RemindersAreHeldWhileTheWindowIsTrayOnly()
++    {
++        var engine = Engine();
++        engine.NotBefore = Now.AddMinutes(2);
++        var note = Open(Now.AddMinutes(10));
++        Assert.Empty(engine.Collect(Now, new[] { note }, false));
++        Assert.Single(engine.Collect(Now.AddMinutes(3), new[] { note }, false));
++    }
++
++    [Fact]
++    public void HistorySurvivesARestartSoAnOldWindowStaysQuiet()
++    {
++        var note = Open(Now.AddMinutes(20));
++        var first = Engine();
++        var reminder = first.Collect(Now, new[] { note }, false).Single();
++        var again = Engine(persisted: first.Serialize());
++        Assert.Empty(again.Collect(Now.AddMinutes(1), new[] { note }, false));
++        Assert.Contains(reminder.Key, again.Serialize().Split('\n'));
++    }
++
++    [Fact]
++    public void SessionScopeForgetsHistory()
++    {
++        var engine = Engine();
++        Assert.Single(engine.Collect(Now, new[] { Open(Now.AddMinutes(20)) }, false));
++        engine.Reset();
++        Assert.Single(engine.Collect(Now, new[] { Open(Now.AddMinutes(20)) }, false));
++    }
++
++    [Fact]
++    public void MovingADeadlineMakesItEligibleAgain()
++    {
++        var engine = Engine();
++        var note = Open(Now.AddMinutes(20));
++        Assert.Single(engine.Collect(Now, new[] { note }, false));
++        note.Due = Now.AddMinutes(40);
++        Assert.Single(engine.Collect(Now.AddMinutes(1), new[] { note }, false));
++    }
++
++    [Fact]
++    public void HistoryIsBounded()
++    {
++        var engine = Engine();
++        var keys = Enumerable.Range(0, 1000).Select(i => "k" + i);
++        var serialized = engine.Serialize(keys);
++        Assert.True(serialized.Split('\n').Length <= 400);
++    }
++}
+diff --git a/tests/StepNote.Tests/StepNote.Tests.csproj b/tests/StepNote.Tests/StepNote.Tests.csproj
+index 8476c81..000d866 100644
+--- a/tests/StepNote.Tests/StepNote.Tests.csproj
++++ b/tests/StepNote.Tests/StepNote.Tests.csproj
+@@ -1,6 +1,6 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+   <PropertyGroup>
+-    <TargetFramework>net9.0-windows</TargetFramework>
++    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+     <UseWPF>true</UseWPF>
+     <Nullable>enable</Nullable>
+     <ImplicitUsings>enable</ImplicitUsings>
+-- 
+2.56.0.windows.2
+

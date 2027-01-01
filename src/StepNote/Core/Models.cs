@@ -18,7 +18,8 @@ public class Part
     public bool Step => Kind == "step";
     public bool ChildStep => Step && Level > 0;
     public bool TopStep => Step && Level <= 0;
-    public bool StepOpen => Due.HasValue && !DueDone && !Done;
+    // Any row can carry its own deadline, not only a step: a memo line is a reminder too.
+    public bool RowOpen => Due.HasValue && !DueDone && !Done;
 }
 
 public class Note
@@ -47,8 +48,8 @@ public class Note
     public int SubCount => Rows.Sum(x => x.Original?.Count(p => p.ChildStep && p.Done) ?? (x.ChildStep && x.Done ? 1 : 0));
     public bool Complete => Finished || (Total > 0 && Total == Count);
     public bool Overdue => Due is { } due && !Complete && due < DateTime.Now;
-    // A step deadline only matters while its note is still open.
-    public IEnumerable<Part> OpenSteps => Complete ? Enumerable.Empty<Part>() : Rows.Where(r => r.StepOpen);
+    // A row deadline only matters while its note is still open.
+    public IEnumerable<Part> OpenSteps => Complete ? Enumerable.Empty<Part>() : Rows.Where(r => r.RowOpen);
     public IEnumerable<Part> LateSteps => OpenSteps.Where(p => p.Due < DateTime.Now);
     public string Label => Title.Trim().Length > 0 ? Title.Trim() : new string((Rows.FirstOrDefault(r => r.Kind != "image" && r.Text.Trim().Length > 0)?.Text.Trim() ?? "新草稿").Take(28).ToArray());
     public bool Blank => Title == "" && Rows.All(r => r.Text == "");

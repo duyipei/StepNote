@@ -17,7 +17,7 @@ partial class PanelWindow
     {
         if (dueChip.Parent != null) RefreshDue();
         foreach (var (part, text) in stepDueText.ToList())
-            if (part.StepOpen && part.Due is { } due) text.Text = DueStepLabel(part, due);
+            if (part.RowOpen && part.Due is { } due) text.Text = DueStepLabel(part, due);
         RefreshDueBadges();
         if (tray != null) RefreshTrayText();
     }
@@ -28,7 +28,9 @@ partial class PanelWindow
     /// </summary>
     void RefreshDue()
     {
-        bool show = !mini && !library && note.Due.HasValue && !note.Blank && !note.Complete;
+        // A deadline is shown whenever it exists, on memos and untitled notes too: hiding the chip
+        // made a deadline the user had set look lost.
+        bool show = !mini && !library && note.Due.HasValue && !note.Complete;
         if (note.Due is { } planned)
         {
             var now = DateTime.Now;

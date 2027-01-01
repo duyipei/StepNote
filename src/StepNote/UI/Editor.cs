@@ -336,7 +336,8 @@ partial class PanelWindow
             }
             pasteHandlers[box] = Paste;
             var grid = new Grid(); grid.Children.Add(box); row.Children.Add(grid);
-            if (p.Step && !Paragraph && !mini && p.Due is { } stepDue) grid.Children.Add(StepDueChip(p, stepDue));
+            // Any row with its own deadline shows the chip, not just steps: a memo line is a reminder too.
+            if (!Paragraph && !mini && p.Due is { } stepDue) grid.Children.Add(StepDueChip(p, stepDue));
             if (language != "")
             {
                 row.Margin = new Thickness(9, 0, 9, 5);
@@ -498,10 +499,10 @@ partial class PanelWindow
     {
         int i = note.Rows.IndexOf(p); var m = Popup(b);
         if (p.TopStep && CanAnalyze && Ready) Item(m, "AI 细化", () => OpenAnalysis(p));
-        if (p.Step)
+        if (p.Step || p.Due.HasValue)
         {
-            Item(m, p.Due is { } planned ? "步骤截止： " + planned.ToString("M月d日 HH:mm") : "设置步骤截止时间…", () => QuickStepDue(p));
-            if (p.Due.HasValue) Item(m, "清除步骤截止时间", () => { Snapshot(); p.Due = null; p.DueDone = false; Changed(); Flush(); });
+            Item(m, p.Due is { } planned ? "本行截止： " + planned.ToString("M月d日 HH:mm") : "设置本行截止时间…", () => QuickStepDue(p));
+            if (p.Due.HasValue) Item(m, "清除本行截止时间", () => { Snapshot(); p.Due = null; p.DueDone = false; Changed(); Flush(); });
         }
         if (p.Kind != "image")
         {
