@@ -62,6 +62,9 @@ sealed class TrayIcon : IDisposable
         }
     }
 
+    /// <summary>The one notification-area icon, shared with the reminder balloon so only one shows.</summary>
+    internal Forms.NotifyIcon BalloonIcon => icon;
+
     /// <summary>Updates the tooltip; the shell accepts at most 127 characters.</summary>
     public void SetText(string text)
     {

@@ -104,7 +104,8 @@ partial class PanelWindow : Window
     {
         if (testing || tray != null) return;
         tray = new TrayIcon(Restore, () => { Restore(); KeysDialog(); }, StartupState, SetStartup, OpenStartupFolder, CheckForUpdates, Close, () => { Restore(); ReminderSettings(); });
-        notifier = new Notifier(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), OpenFromNotice);
+        // Share the tray icon: a Notifier with its own NotifyIcon made a second StepNote icon appear.
+        notifier = new Notifier(tray.BalloonIcon, OpenFromNotice);
         StartReminders();
         try
         {

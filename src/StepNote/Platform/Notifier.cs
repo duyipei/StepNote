@@ -15,6 +15,7 @@ sealed class Notifier
     const int BalloonMilliseconds = 30000;
 
     readonly System.Windows.Forms.NotifyIcon? balloon;
+    readonly bool ownsBalloon;
     readonly Func<string, string, string, bool>? toast;
     readonly Action<string> open;
 
@@ -22,13 +23,18 @@ sealed class Notifier
     internal Notifier(Func<string, string, string, bool>? toast, Action<string> open, System.Windows.Forms.NotifyIcon? balloon = null)
     {
         this.toast = toast; this.open = open; this.balloon = balloon;
+        ownsBalloon = balloon != null;
+        if (balloon != null) balloon.BalloonTipClicked += (_, _) => this.open(balloon.Tag as string ?? "");
     }
 
-    public Notifier(System.Drawing.Icon? trayIcon, Action<string> open) : this((Func<string, string, string, bool>?)null, open)
+    /// <summary>
+    /// Uses the tray's existing icon for balloons. Creating a second NotifyIcon here would put a
+    /// second StepNote icon in the notification area for the same running program.
+    /// </summary>
+    public Notifier(System.Windows.Forms.NotifyIcon sharedBalloon, Action<string> open)
+        : this((Func<string, string, string, bool>?)null, open, sharedBalloon)
     {
-        if (trayIcon == null) return;
-        balloon = new System.Windows.Forms.NotifyIcon { Icon = trayIcon, Text = "StepNote · 步骤贴", Visible = true };
-        balloon.BalloonTipClicked += (_, _) => this.open(balloon.Tag as string ?? "");
+        ownsBalloon = false;
     }
 
     /// <summary>True when reminders go to the notification center rather than the tray balloon.</summary>
@@ -95,5 +101,14 @@ sealed class Notifier
     /// <summary>Used by the tests to check that a reminder opens the right note.</summary>
     internal void OpenForTest(string noteId) => open(noteId);
 
-    public void Dispose() => balloon?.Dispose();
+    /// <summary>The balloon icon in use; equal to the tray icon when the two share one.</summary>
+    internal System.Windows.Forms.NotifyIcon? BalloonForTest => balloon;
+
+    /// <summary>False when the balloon icon belongs to the tray and must not be disposed here.</summary>
+    internal bool OwnsBalloonForTest => ownsBalloon;
+
+    public void Dispose()
+    {
+        if (ownsBalloon) balloon?.Dispose();
+    }
 }

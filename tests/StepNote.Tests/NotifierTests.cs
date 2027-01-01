@@ -50,6 +50,22 @@ public class NotifierTests
     }
 
     [Fact]
+    public void TheNotifierSharesTheTrayIconInsteadOfMakingASecondOne()
+    {
+        // A Notifier owning its own visible NotifyIcon put a second StepNote icon in the tray.
+        using var tray = new System.Windows.Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Information, Text = "test", Visible = false
+        };
+        var notifier = new Notifier(tray, _ => { });
+        Assert.Same(tray, notifier.BalloonForTest);
+        Assert.False(notifier.OwnsBalloonForTest);
+        notifier.Dispose();
+        // Disposing the notifier must leave the tray's icon alone; it still belongs to the tray.
+        Assert.NotNull(tray.Icon);
+    }
+
+    [Fact]
     public void ClickingAReminderOpensItsNote()
     {
         string? opened = null;
